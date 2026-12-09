@@ -105,14 +105,98 @@ test('texto de OCR: menos de 1 hora e erros típicos do OCR', () => {
   const r = P.parseSlicerSummary(`Total 1,20 m 3,62 9\nCusto: 0,36\nTempo total: 45m26s`);
   near(r.grams, 3.62);
   near(r.minutes, 45 + 26 / 60);
-  // ponto decimal perdido
-  assert.equal(P.extractGrams('Total 1234 m 3671 g'), 36.71);
+  // gramas inteiras
+  assert.equal(P.extractGrams('Total 1234 m 49 g'), 49);
   // custo do fatiador não pode virar gramatura
   assert.equal(P.extractGrams('Total 12.34 m\nCusto: 99.99 g'), null);
   // tempo sem rótulo legível: fica com o maior
   assert.equal(P.extractTime('Tmpo d prep 5m42s\nTmp ttal 1h52m\nmodelo 1h46m'), 112);
   // metros não podem virar minutos
   assert.equal(P.extractTime('Total 12.34 m 36.71 g'), null);
+});
+
+test('cartão do MakerWorld (texto real do OCR)', () => {
+  const text = `0.2mm camada, 2 paredes, 15% de preenchimento
+(4 SynGates
+    p-  P1S,H2S,H2D,H2D Pro, A2L,P1P,P25.X1
+Carbon X2D,H2C,X1E,A1,X1,A1 mini, H3C,P3C
+|   + 495 ® 195
+[H 1Placa     ® 3.5h 49g     & 0.4mm                   .
+Placas de impressao (1)                                  Detalhes
+Avaliacoes (8)                         LA 2 8 & JN`;
+  const r = P.parseSlicerSummary(text);
+  assert.equal(r.grams, 49);
+  assert.equal(r.minutes, 210);
+  // em inglês, com espaço e vírgula
+  const en = P.parseSlicerSummary('1 Plate  ⏱ 12,4 h  ⚖ 132 g  0.4mm\nPLA | 120 g  PETG | 12 g');
+  assert.equal(en.grams, 132);
+  near(en.minutes, 744);
+});
+
+test('nome de impressora não vira tempo (H2D != 2 dias)', () => {
+  assert.equal(P.extractTime('P1S,H2S,H2D,H2D Pro,A2L,X2D,H3C'), null);
+  assert.equal(P.extractTime('H2D 1Placa 35h 49g'), 2100);
+});
+
+test('ícone lido como letra antes do valor (U7h, U132g, U12.4nh)', () => {
+  assert.equal(P.extractTime('U1Placa U7h Ugg Uo0.4mm'), 420);
+  near(P.extractTime('U1Placa U12.4nh U132g U 0.4mm'), 744);
+  assert.equal(P.extractGrams('U1Placa U12.4nh U132g U 0.4mm\nPLA|120g PETG|12g'), 132);
+  near(P.extractTime('U2Placas Uo08h U9g'), 48); // "0.8 h" lido como "08h"
+});
+
+test('suggestTimeFix: tempo 10x maior que o normal para o peso', () => {
+  assert.equal(P.suggestTimeFix(49, 35 * 60), 210);   // 35 h para 49 g -> 3,5 h
+  assert.equal(P.suggestTimeFix(9, 8 * 60), 48);      // 8 h para 9 g -> 0,8 h
+  assert.equal(P.suggestTimeFix(49, 3.5 * 60), null); // normal
+  assert.equal(P.suggestTimeFix(5, 120), null);       // peça pequena e curta: não mexe
+  assert.equal(P.suggestTimeFix(400, 30 * 60), null); // impressão longa de verdade
+});
+
+test('findDecimalPoint acha o ponto de "3.5h" nos pixels', () => {
+  // pixels reais do print do MakerWorld (linhas 284 a 293, colunas 128 a 153)
+  const rows = [
+    '36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36',
+    '86 203 214 214 214 134 36 36 36 36 113 209 214 214 203 86 36 36 36 113 203 113 36 36 36 36',
+    '36 134 36 36 160 192 66 36 36 36 113 198 86 36 36 36 36 36 36 113 203 113 36 36 36 36',
+    '36 36 36 36 181 181 36 36 36 36 134 203 86 36 36 36 36 36 36 113 203 186 214 214 160 36',
+    '36 86 203 214 160 36 36 36 36 36 134 214 214 214 181 36 36 36 36 113 209 160 36 134 203 86',
+    '36 36 36 36 160 192 66 36 36 36 36 36 36 86 203 160 36 36 36 113 203 113 36 113 203 113',
+    '36 36 36 36 134 203 86 36 36 36 36 36 36 36 181 160 36 36 36 113 203 113 36 113 203 113',
+    '36 36 36 36 181 192 66 113 186 66 101 36 36 113 209 134 36 36 36 113 203 113 36 113 203 113',
+    '113 209 214 214 203 86 36 134 209 113 160 214 214 214 160 36 36 36 36 113 203 113 36 113 203 113',
+    '36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36',
+  ].map(r => r.split(' ').map(Number));
+  const width = rows[0].length;
+  const gray = rows.flat();
+  const dot = P.findDecimalPoint(gray, width, rows.length, { x0: 0, y0: 0, x1: width - 1, y1: rows.length - 1 });
+  assert.equal(dot.count, 1);
+  assert.equal(dot.x, 7.5); // entre o "3" (colunas 0-6) e o "5" (colunas 10+)
+  // sem o ponto: apaga os pixels dele
+  const noDot = rows.map(r => r.slice());
+  noDot[7][7] = noDot[7][8] = noDot[8][7] = noDot[8][8] = noDot[8][9] = 36;
+  assert.equal(P.findDecimalPoint(noDot.flat(), width, rows.length, { x0: 0, y0: 0, x1: width - 1, y1: rows.length - 1 }), null);
+});
+
+test('findDecimalPoint não inventa ponto em "86 g" pequeno (o 8 se parte em pedaços)', () => {
+  // etiqueta "PLA | 86 g" de 7 px de altura, fundo cinza 90
+  const rows = [
+    '90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90',
+    '90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90',
+    '90 91 173 226 220 150 90 90 110 199 232 215 90 90 90 90 90 90 90 90 90 90 90 90',
+    '90 130 235 124 155 234 101 93 217 193 101 108 90 90 90 90 90 90 90 90 90 90 90 90',
+    '90 113 230 150 175 215 95 135 235 116 90 90 90 90 90 90 93 183 228 201 234 170 90 90',
+    '90 93 186 235 235 152 90 157 235 199 229 193 95 90 90 90 150 235 128 125 235 170 90 90',
+    '90 158 228 106 135 235 121 153 235 126 137 235 140 90 90 90 178 228 90 90 232 170 90 90',
+    '90 163 226 106 135 235 126 117 235 131 133 235 128 90 90 90 161 235 121 130 235 170 90 90',
+    '90 98 187 228 222 164 90 90 154 222 224 163 90 90 90 90 100 196 229 191 234 162 90 90',
+    '90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 93 146 235 124 90 90',
+    '90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 112 226 232 212 145 90 90 90',
+    '90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90',
+    '90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90',
+  ].map(r => r.split(' ').map(Number));
+  const width = rows[0].length;
+  assert.equal(P.findDecimalPoint(rows.flat(), width, rows.length, { x0: 1, y0: 1, x1: width - 2, y1: rows.length - 2 }), null);
 });
 
 test('calcQuote mantém a fórmula original com os padrões', () => {

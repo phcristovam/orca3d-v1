@@ -59,6 +59,12 @@ function check(name, ok, detail = '') {
     ['print-bambu-ptbr-escuro.png', '36,71', '1h 52m'],
     ['print-bambu-en-claro.png', '40,02', '3h 11m'],
     ['print-curto-45min.png', '3,62', '45m'],
+    ['print-makerworld-perfil.png', '49', '3h 30m'],      // print real do usuário
+    ['print-makerworld-perfil-125.png', '49', '3h 30m'],  // zoom 125% do Windows
+    ['print-makerworld-perfil-150.png', '49', '3h 30m'],  // zoom 150% do Windows
+    ['print-makerworld-12h.png', '132', '12h 24m'],
+    ['print-makerworld-curto.png', '9', '48m'],
+    ['print-makerworld-inteiro.png', '86', '7h 00m'],
   ];
   for (const [file, g, t] of prints) {
     const t0 = Date.now();
@@ -67,6 +73,33 @@ function check(name, ok, detail = '') {
       `${((Date.now() - t0) / 1000).toFixed(1)}s · ${s.grams} g · ${s.duration} · ${s.price} · "${s.status}"`);
   }
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-print.png'), fullPage: true });
+
+  // colar o print com Ctrl + V (o jeito mais comum de uso)
+  await page.click('#clearPrint');
+  const png = fs.readFileSync(path.join(FIX, 'print-makerworld-perfil.png')).toString('base64');
+  await page.evaluate(async b64 => {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+  }, png);
+  await page.waitForTimeout(50);
+  await waitIdle();
+  s = await state();
+  check('colar print do MakerWorld com Ctrl + V', s.grams === '49' && s.duration === '3h 30m' && !!s.price, `${s.grams} · ${s.duration} · ${s.price}`);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-makerworld.png'), fullPage: true });
+
+  // se o ponto sumir mesmo assim, avisa e oferece a correção
+  s = await upload('print-makerworld-sem-ponto.png');
+  const fixBtn = await page.evaluate(() => { const b = document.getElementById('statusFix'); return b.hidden ? null : b.textContent; });
+  check('tempo suspeito (35 h para 49 g) gera aviso com botão', s.tone === 'warn' && fixBtn === 'Usar 3 h 30 min', `${s.duration} · botão "${fixBtn}" · "${s.status.slice(0, 80)}..."`);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-aviso.png'), fullPage: true });
+  if (fixBtn) {
+    await page.click('#statusFix');
+    s = await state();
+    const hidden = await page.evaluate(() => document.getElementById('statusFix').hidden);
+    check('botão corrige o tempo e some', s.duration === '3h 30m' && s.tone === 'ok' && hidden, `${s.duration} · "${s.status}"`);
+  }
 
   // arquivos fatiados
   s = await upload('bambu.gcode');

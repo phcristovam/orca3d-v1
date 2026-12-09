@@ -183,10 +183,9 @@
     // "36.71 g" (o OCR às vezes troca o g por q ou 9)
     const decimals = maxOf([...chunk.matchAll(/(\d{1,5}\.\d{1,3})\s*[gq9](?![a-z0-9])/gi)].map(m => parseFloat(m[1])));
     if (decimals) return decimals;
-    // "3671 g" quando o OCR perde o ponto decimal
-    const compact = maxOf([...chunk.matchAll(/(?<![\d.])(\d{3,6})\s*[gq](?![a-z0-9])/gi)]
-      .map(m => parseFloat(`${m[1].slice(0, -2)}.${m[1].slice(-2)}`)));
-    if (compact) return compact;
+    // "49 g" / "PLA | 49 g" (cartão do MakerWorld mostra gramas inteiras)
+    const integers = maxOf([...chunk.matchAll(/(?<![\d.,])(\d{1,5})\s*[gq](?![a-z0-9])/gi)].map(m => parseFloat(m[1])));
+    if (integers) return integers;
     // "12.34 m 36.71" (o g sumiu): número depois do comprimento em metros
     return maxOf([...chunk.matchAll(/\d+\.\d+\s*m\s+(\d{1,5}\.\d{1,3})/gi)].map(m => parseFloat(m[1])));
   }
@@ -201,7 +200,7 @@
     return gramsIn(totalRow) ?? gramsIn(area);
   }
 
-  const TIME_VALUE = '((?:\\d+\\s*(?:min|[dhms])\\s*){1,4})(?![a-z])';
+  const TIME_VALUE = '((?:\\d+(?:[.,]\\d+)?\\s*(?:min|[dhms])\\s*){1,4})(?![a-z])';
   const TIME_LABELS = [
     'tempo\\s*total', 'total\\s*time', 'total\\s*estimated\\s*time', 'tempo\\s*estimado\\s*total',
     'tempo\\s*estimado', 'estimated\\s*time', 'tempo\\s*de\\s*impress[aã]o', 'print(?:ing)?\\s*time',
@@ -209,7 +208,10 @@
 
   /** Tempo total no resumo do fatiador (minutos) ou null. */
   function extractTime(rawText) {
-    const text = String(rawText || '');
+    // OCR às vezes lê " h" como "nh" (ex.: "12.4 h" -> "12.4nh") e perde o ponto de "0.8 h" -> "08h"
+    const text = String(rawText || '')
+      .replace(/(\d)\s*n\s*h(?![a-z])/gi, '$1h')
+      .replace(/(?<![\d.,])0(\d)\s*h(?![a-z])/gi, '0.$1h');
     for (const label of TIME_LABELS) {
       const m = text.match(new RegExp(`${label}[^\\d\\r\\n]{0,40}?${TIME_VALUE}`, 'i'));
       if (m) {
@@ -217,8 +219,11 @@
         if (minutes > 0) return minutes;
       }
     }
-    // sem rótulo legível: maior duração "com cara de tempo" (tem h/d, ou min+seg)
-    const candidates = [...text.matchAll(/(?<![\d.])((?:\d+\s*d\s*)?(?:\d+\s*h\s*)?(?:\d+\s*m(?![a-z])\s*)?(?:\d+\s*s)?)(?![a-z0-9])/gi)]
+    // sem rótulo (ex.: cartão do MakerWorld "3.5 h"): maior duração "com cara de tempo".
+    // Número grudado em letra só vale para horas (o ícone vira letra no OCR: "U7h"),
+    // senão "H2D" (nome de impressora) viraria 2 dias.
+    const candidates = [...text.matchAll(/(?<![\d.,])((?:\d+\s*d\s*)?(?:\d+(?:[.,]\d+)?\s*h\s*)?(?:\d+\s*m(?![a-z])\s*)?(?:\d+\s*s)?)(?![a-z0-9])/gi)]
+      .filter(m => !(/[a-z]/i.test(text[m.index - 1] || '') && /d/i.test(m[1])))
       .map(m => m[1].replace(/\s+/g, ''))
       .filter(v => /[hd]/i.test(v) || /\d+m\d+s/i.test(v))
       .map(parseDuration);
@@ -227,6 +232,99 @@
 
   function parseSlicerSummary(text) {
     return { grams: extractGrams(text), minutes: extractTime(text) };
+  }
+
+  /**
+   * Confere se peso e tempo combinam. Uma impressora FDM gasta de ~3 a ~80 g por hora.
+   * Se o tempo parece 10x maior (OCR perdeu o ponto: "3.5 h" -> "35h"), devolve o tempo corrigido.
+   */
+  function suggestTimeFix(grams, minutes) {
+    if (!(grams > 0) || !(minutes > 0)) return null;
+    const rate = grams / (minutes / 60);
+    if (rate >= 3 || minutes < 300) return null;
+    const fixed = minutes / 10;
+    const fixedRate = grams / (fixed / 60);
+    return fixedRate >= 3 && fixedRate <= 80 ? fixed : null;
+  }
+
+  /**
+   * Procura um ponto decimal "perdido" pelo OCR dentro de um número, olhando os pixels.
+   * gray: brilho 0-255 por pixel (Uint8 ou array), width/height: tamanho da imagem,
+   * box: {x0, y0, x1, y1} da palavra. Retorna { count, x }: quantos caracteres altos ficam
+   * à esquerda do ponto (ex.: "35h" com ponto entre 3 e 5 -> 1) e a posição x do centro do
+   * ponto na imagem. Retorna null se não houver ponto.
+   */
+  function findDecimalPoint(gray, width, height, box) {
+    const x0 = Math.max(0, Math.floor(box.x0) - 1);
+    const y0 = Math.max(0, Math.floor(box.y0) - 1);
+    const x1 = Math.min(width - 1, Math.ceil(box.x1) + 1);
+    const y1 = Math.min(height - 1, Math.ceil(box.y1) + 1);
+    const w = x1 - x0 + 1;
+    const h = y1 - y0 + 1;
+    if (w < 4 || h < 5 || w * h > 400000) return null;
+
+    const values = new Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) values[y * w + x] = gray[(y0 + y) * width + x0 + x];
+    const sorted = [...values].sort((a, b) => a - b);
+    const bg = sorted[Math.floor(sorted.length / 2)];
+    const contrast = Math.max(Math.abs(sorted[0] - bg), Math.abs(sorted[sorted.length - 1] - bg));
+    if (contrast < 40) return null;
+
+    // Um ponto de verdade aparece em vários níveis de contraste; pedaço de letra partida
+    // (ex.: o "8" que se quebra num contraste alto) aparece em um só. Exigimos 2 níveis.
+    const hits = [];
+    for (const level of [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]) {
+      const ink = values.map(v => Math.abs(v - bg) > contrast * level);
+      const seen = new Uint8Array(w * h);
+      const comps = [];
+      for (let i = 0; i < ink.length; i++) {
+        if (!ink[i] || seen[i]) continue;
+        const c = { x0: w, y0: h, x1: -1, y1: -1, area: 0 };
+        const stack = [i];
+        seen[i] = 1;
+        while (stack.length) {
+          const j = stack.pop();
+          const x = j % w;
+          const y = (j - x) / w;
+          c.area++;
+          if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x;
+          if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+          for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+            const k = ny * w + nx;
+            if (ink[k] && !seen[k]) { seen[k] = 1; stack.push(k); }
+          }
+        }
+        comps.push(c);
+      }
+      const maxH = Math.max(0, ...comps.map(c => c.y1 - c.y0 + 1));
+      if (maxH < 5) continue;
+      const tall = comps.filter(c => c.y1 - c.y0 + 1 >= maxH * 0.6).sort((a, b) => a.x0 - b.x0);
+      if (tall.length < 2) continue;
+      const digitH = [...tall.map(c => c.y1 - c.y0 + 1)].sort((a, b) => a - b)[Math.floor(tall.length / 2)];
+      const baseline = [...tall.map(c => c.y1)].sort((a, b) => a - b)[Math.floor(tall.length / 2)];
+      const dot = comps.find(c => {
+        const cw = c.x1 - c.x0 + 1;
+        const ch = c.y1 - c.y0 + 1;
+        if (ch > digitH * 0.4 || cw > digitH * 0.5) return false;          // pequeno
+        if (Math.abs(c.y1 - baseline) > Math.max(1, digitH * 0.2)) return false; // apoiado na linha de base
+        if (tall.some(t => !(c.x1 < t.x0 || c.x0 > t.x1))) return false;   // num vão, sem encostar em letra
+        // acima do ponto tem que estar vazio (pedaço de letra partida tem o resto da letra em cima).
+        // Pula a linha colada no ponto: em imagem ampliada o próprio ponto tem uma borda borrada.
+        const halo = Math.max(1, Math.round(ch * 0.5));
+        for (let yy = Math.max(0, baseline - digitH); yy < c.y0 - halo; yy++) {
+          for (let xx = c.x0; xx <= c.x1; xx++) {
+            if (Math.abs(values[yy * w + xx] - bg) > contrast * 0.3) return false;
+          }
+        }
+        return tall.some(t => t.x1 < c.x0) && tall.some(t => t.x0 > c.x1);  // tem caractere dos dois lados
+      });
+      if (dot) hits.push({ count: tall.filter(t => t.x1 < dot.x0).length, x: x0 + (dot.x0 + dot.x1) / 2 });
+    }
+    for (const hit of hits) {
+      if (hits.filter(o => Math.abs(o.x - hit.x) <= 1.5).length >= 2) return hit;
+    }
+    return null;
   }
 
   /* ---------- orçamento ---------- */
@@ -266,6 +364,7 @@
   const api = {
     parseNumber, parseDuration, formatDuration, metersToGrams,
     parseGcodeText, parseSliceInfo, extractGrams, extractTime, parseSlicerSummary,
+    suggestTimeFix, findDecimalPoint,
     calcQuote, money, formatNumber,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

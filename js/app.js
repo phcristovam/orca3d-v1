@@ -41,6 +41,15 @@
     const el = $('status');
     el.dataset.tone = tone;
     el.textContent = text;
+    $('statusFix').hidden = true;
+  }
+
+  /** Mostra um botão de correção rápida embaixo do status. */
+  function offerFix(label, action) {
+    const btn = $('statusFix');
+    btn.textContent = label;
+    btn.onclick = () => { action(); btn.hidden = true; };
+    btn.hidden = false;
   }
 
   function setHint(id, text, tone) {
@@ -285,10 +294,19 @@
         });
         if (token !== loadToken) return;
         fillPrint(r.grams, r.minutes);
-        $('ocrText').textContent = r.text.trim() || '(nenhum texto encontrado)';
+        $('ocrText').textContent = (r.fixes && r.fixes.length ? `[pontos decimais recuperados: ${r.fixes.join(', ')}]\n\n` : '') + (r.text.trim() || '(nenhum texto encontrado)');
         $('ocrDetails').hidden = false;
-        if (r.grams && r.minutes) {
-          setStatus('ok', `✓ Lido do print: ${describeFound(r.grams, r.minutes)}. Confira os valores abaixo (o custo do fatiador é ignorado).`);
+        const timeFix = P.suggestTimeFix(r.grams, r.minutes);
+        if (timeFix) {
+          setStatus('warn', `Li ${describeFound(r.grams, r.minutes)}, mas esse tempo parece alto demais para ${P.formatNumber(r.grams, 2)} g. Pode ser que o ponto decimal tenha sumido na leitura (ex.: "${P.formatNumber(timeFix / 60, 1)} h" lido como "${P.formatNumber(r.minutes / 60, 0)}h"). Confira no print.`);
+          offerFix(`Usar ${P.formatDuration(timeFix)}`, () => {
+            fillPrint(null, timeFix);
+            setStatus('ok', `✓ Tempo corrigido para ${P.formatDuration(timeFix)}. Peso: ${P.formatNumber(r.grams, 2)} g.`);
+            update();
+          });
+        } else if (r.grams && r.minutes) {
+          const fixedNote = r.fixes && r.fixes.length ? ' Ponto decimal recuperado na leitura.' : '';
+          setStatus('ok', `✓ Lido do print: ${describeFound(r.grams, r.minutes)}.${fixedNote} Confira os valores abaixo.`);
         } else if (r.grams || r.minutes) {
           const missingField = r.grams ? 'duration' : 'grams';
           setStatus('warn', `Encontrei só ${describeFound(r.grams, r.minutes)}. Digite ${r.grams ? 'o tempo' : 'o peso'} abaixo.`);

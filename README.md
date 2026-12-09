@@ -7,8 +7,13 @@ Tudo roda no navegador: nenhum arquivo é enviado para servidor nenhum.
 
 1. Clique duas vezes em **`iniciar-calculadora.bat`**. O navegador abre sozinho em `http://localhost:4173/`.
 2. Envie os dados da impressão de um destes jeitos:
-   - **Print do resumo do fatiador**: arraste, clique para escolher ou cole com `Ctrl + V`.
-     Funciona melhor com o quadro de resumo recortado (`Win + Shift + S`).
+   - **Print do perfil de impressão no MakerWorld** (o cartão com "1 Placa · 3.5 h · 49 g"):
+     tire o print com `Win + Shift + S` e cole com `Ctrl + V`.
+   - **Print do resumo do fatiador** (Bambu Studio / Orca): arraste, clique para escolher ou cole.
+     Funciona melhor com o quadro de resumo recortado.
+   - O leitor de imagem às vezes "perde" o ponto decimal de números pequenos ("3.5 h" vira "35h").
+     A calculadora confere os pixels entre os dígitos para recuperar o ponto e, se o tempo ainda
+     parecer incompatível com o peso, avisa e oferece a correção com um clique.
    - **Arquivo fatiado**: `.gcode` (Bambu Studio, Orca, PrusaSlicer, Cura, Simplify3D) ou `.gcode.3mf`
      (Bambu Studio / Orca). É o jeito mais preciso. Se o 3MF tiver várias placas, dá para escolher uma ou somar todas.
    - **Digitando**: peso em gramas e tempo (`2h 35m`, `45m`, `1:30` ou só `2` para 2 horas).

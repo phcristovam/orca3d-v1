@@ -76,6 +76,51 @@ legend("print-curto-45min.png", [
     "~Tempo total:|45m26s",
 ])
 
+# Cartão do perfil de impressão no MakerWorld (simulado, tema escuro)
+def makerworld(path, hours, grams, plates="1 Placa", chips=None, scale=1.0):
+    s = scale
+    font = ImageFont.truetype(FONT, round(12 * s))
+    bold = ImageFont.truetype(FONT_B, round(13 * s))
+    small = ImageFont.truetype(FONT_B, round(10 * s))
+    img = Image.new("RGB", (round(400 * s), round(200 * s)), (36, 36, 36))
+    d = ImageDraw.Draw(img)
+    d.text((22 * s, 18 * s), "0.16mm camada, 3 paredes, 15% de preenchimento", fill=(235, 235, 235), font=bold)
+    d.text((22 * s, 44 * s), "P1S,H2S,H2D,H2D Pro,A2L,P1P,X1 Carbon,A1 mini", fill=(220, 220, 220), font=font)
+    d.text((22 * s, 70 * s), "Lançado 2026-03-14", fill=(150, 150, 150), font=font)
+    y = 104 * s
+    x = 22 * s
+    for txt in [plates, hours, grams, "0.4mm"]:
+        d.rectangle((x, y + 2 * s, x + 9 * s, y + 11 * s), outline=(200, 200, 200))  # ícone
+        d.text((x + 16 * s, y), txt, fill=(230, 230, 230), font=bold)
+        x += (16 + d.textlength(txt, font=bold) / s + 22) * s
+    cx = 22 * s
+    for chip in chips or [f"PLA | {grams}"]:
+        w = d.textlength(chip, font=small) + 10 * s
+        d.rounded_rectangle((cx, 134 * s, cx + w, 150 * s), radius=3 * s, fill=(90, 90, 90))
+        d.text((cx + 5 * s, 136 * s), chip, fill=(235, 235, 235), font=small)
+        cx += w + 6 * s
+    img.save(os.path.join(OUT, path))
+
+
+makerworld("print-makerworld-12h.png", "12.4 h", "132 g", chips=["PLA | 120 g", "PETG | 12 g"])
+makerworld("print-makerworld-curto.png", "0.8 h", "9 g", plates="2 Placas")
+makerworld("print-makerworld-inteiro.png", "7 h", "86 g")
+
+# O print real do MakerWorld em telas com zoom do Windows (125% e 150%)
+real = os.path.join(OUT, "print-makerworld-perfil.png")
+if os.path.exists(real):
+    im = Image.open(real)
+    for pct in (125, 150):
+        im.resize((im.width * pct // 100, im.height * pct // 100), Image.Resampling.LANCZOS).save(
+            os.path.join(OUT, f"print-makerworld-perfil-{pct}.png"))
+    # mesmo print com o ponto de "3.5 h" apagado: a calculadora deve desconfiar de 35 h para 49 g
+    sem_ponto = im.convert("RGB")
+    bg = sem_ponto.getpixel((128, 284))
+    for x in range(134, 138):
+        for y in range(290, 293):
+            sem_ponto.putpixel((x, y), bg)
+    sem_ponto.save(os.path.join(OUT, "print-makerworld-sem-ponto.png"))
+
 # G-code do Bambu Studio / Orca (cabeçalho)
 with open(os.path.join(OUT, "bambu.gcode"), "w", encoding="utf-8") as f:
     f.write("""; HEADER_BLOCK_START

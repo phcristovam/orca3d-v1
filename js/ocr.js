@@ -46,9 +46,23 @@
     return workerPromise;
   }
 
+  /** Brilho (0-255) de cada pixel da imagem no tamanho original, para achar pontos decimais. */
+  function nativeGray(bitmap) {
+    const c = document.createElement('canvas');
+    c.width = bitmap.width;
+    c.height = bitmap.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    const gray = new Uint8ClampedArray(c.width * c.height);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) gray[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    return { gray, width: c.width, height: c.height };
+  }
+
   /** Amplia, passa para cinza, estica o contraste e inverte quando o fundo é escuro. */
   async function prepareImage(file) {
     const bitmap = await createImageBitmap(file);
+    const native = nativeGray(bitmap);
     const longest = Math.max(bitmap.width, bitmap.height);
     const scale = Math.max(1, Math.min(3, 3600 / longest));
     const canvas = document.createElement('canvas');
@@ -81,7 +95,45 @@
       d[i] = d[i + 1] = d[i + 2] = v;
     }
     ctx.putImageData(img, 0, 0);
-    return canvas;
+    return { canvas, scale: canvas.width / native.width, native };
+  }
+
+  /**
+   * Remonta o texto lido corrigindo números em que o OCR perdeu o ponto decimal
+   * (ex.: "3.5 h" lido como "35h"), conferindo os pixels entre os dígitos.
+   */
+  function fixLostDecimals(data, scale, native) {
+    const fixes = [];
+    const lines = [];
+    for (const block of data.blocks || []) {
+      for (const para of block.paragraphs || []) {
+        for (const line of para.lines || []) {
+          const list = line.words || [];
+          const words = list.map((word, i) => {
+            const text = word.text;
+            // só números com unidade de horas ou gramas: "35h", "U124nh", "362g" ou "35" + palavra "h"
+            const next = list[i + 1] ? list[i + 1].text : '';
+            const m = text.match(/^(\D{0,2}?)(\d{2,5})(n?h|[gq])?$/i);
+            if (!m || !(m[3] || /^(n?h|[gq])$/i.test(next))) return text;
+            const box = { x0: word.bbox.x0 / scale, y0: word.bbox.y0 / scale, x1: word.bbox.x1 / scale, y1: word.bbox.y1 / scale };
+            const dot = P.findDecimalPoint(native.gray, native.width, native.height, box);
+            if (!dot) return text;
+            // quantos caracteres ficam antes do ponto, pela posição de cada letra lida pelo OCR
+            const symbols = word.symbols || [];
+            const at = symbols.length === text.length
+              ? symbols.filter(s => (s.bbox.x0 + s.bbox.x1) / 2 / scale < dot.x).length
+              : dot.count;
+            // o ponto tem que cair entre dois dígitos
+            if (!(at >= 1) || !/\d/.test(text[at - 1] || '') || !/\d/.test(text[at] || '')) return text;
+            const fixed = `${text.slice(0, at)}.${text.slice(at)}`;
+            fixes.push(`${text} -> ${fixed}`);
+            return fixed;
+          });
+          lines.push(words.join(' '));
+        }
+      }
+    }
+    return { text: lines.length ? lines.join('\n') : data.text, fixes };
   }
 
   /**
@@ -95,11 +147,12 @@
     const prepared = await prepareImage(file);
 
     const attempts = [
-      { image: prepared, psm: '6', label: 'leitura 1 de 3' },
-      { image: prepared, psm: '11', label: 'leitura 2 de 3' },
-      { image: file, psm: '6', label: 'leitura 3 de 3' },
+      { image: prepared.canvas, scale: prepared.scale, psm: '6', label: 'leitura 1 de 3' },
+      { image: prepared.canvas, scale: prepared.scale, psm: '11', label: 'leitura 2 de 3' },
+      { image: file, scale: 1, psm: '6', label: 'leitura 3 de 3' },
     ];
     const texts = [];
+    const fixes = [];
     let grams = null;
     let minutes = null;
     for (const attempt of attempts) {
@@ -107,15 +160,17 @@
         if (m.status === 'recognizing text' && progress) progress({ stage: 'read', label: attempt.label, pct: Math.round(m.progress * 100) });
       };
       await worker.setParameters({ tessedit_pageseg_mode: attempt.psm, preserve_interword_spaces: '1' });
-      const { data } = await worker.recognize(attempt.image);
-      texts.push(data.text);
-      const r = P.parseSlicerSummary(data.text);
+      const { data } = await worker.recognize(attempt.image, {}, { text: true, blocks: true });
+      const fixed = fixLostDecimals(data, attempt.scale, prepared.native);
+      texts.push(fixed.text);
+      fixes.push(...fixed.fixes);
+      const r = P.parseSlicerSummary(fixed.text);
       grams = grams ?? r.grams;
       minutes = minutes ?? r.minutes;
       if (grams && minutes) break;
     }
     onProgress = null;
-    return { grams, minutes, text: texts.join('\n\n----- outra leitura -----\n\n') };
+    return { grams, minutes, fixes: [...new Set(fixes)], text: texts.join('\n\n----- outra leitura -----\n\n') };
   }
 
   window.Orca3DOcr = { readSlicerScreenshot, OcrUnavailableError };

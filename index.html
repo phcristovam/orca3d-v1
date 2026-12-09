@@ -21,13 +21,13 @@
     <section class="hero">
       <p class="eyebrow">PRECIFICAÇÃO DE IMPRESSÕES</p>
       <h1>Calculadora de <em>Custos 3D</em></h1>
-      <p class="sub">Envie o print do resumo do fatiador ou o arquivo fatiado, ajuste seus custos e veja o preço de venda na hora.</p>
+      <p class="sub">Cole o print do perfil no MakerWorld ou do resumo do fatiador, ou envie o arquivo fatiado. Ajuste seus custos e veja o preço de venda na hora.</p>
     </section>
 
     <div class="layout">
       <div class="inputs">
         <section class="card" aria-labelledby="t-print">
-          <div class="section-title"><span class="step">01</span><div><h2 id="t-print">Dados da impressão</h2><p>Print do resumo, <b>.gcode</b> ou <b>.gcode.3mf</b>. Se preferir, digite os valores.</p></div></div>
+          <div class="section-title"><span class="step">01</span><div><h2 id="t-print">Dados da impressão</h2><p>Print do resumo do fatiador ou do perfil no MakerWorld, <b>.gcode</b> ou <b>.gcode.3mf</b>. Se preferir, digite os valores.</p></div></div>
 
           <label class="dropzone" id="dropzone">
             <input id="fileInput" class="sr-only" type="file" accept="image/*,.gcode,.gco,.g,.3mf,.bgcode,.stl" />
@@ -44,6 +44,7 @@
           </label>
 
           <div class="status" id="status" role="status" aria-live="polite" data-tone="idle">A leitura automática preenche os campos abaixo.</div>
+          <button type="button" class="status-fix" id="statusFix" hidden></button>
 
           <div class="plates" id="plates" hidden>
             <span class="plates-label">Esse arquivo tem mais de uma placa. Qual orçar?</span>

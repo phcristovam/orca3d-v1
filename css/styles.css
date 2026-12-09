@@ -122,6 +122,13 @@ body {
 .status[data-tone="error"] { background: #fbeceb; color: var(--error); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+.status-fix {
+  margin-top: 8px; padding: 9px 14px; cursor: pointer;
+  font: 600 13px 'DM Sans', sans-serif; color: var(--white);
+  background: var(--warn); border: 0; border-radius: 9px;
+}
+.status-fix:hover { filter: brightness(1.08); }
+
 .plates { margin-top: 12px; }
 .plates-label { display: block; font-size: 12px; font-weight: 700; color: #52645e; margin-bottom: 8px; }
 .plates-list { display: flex; flex-wrap: wrap; gap: 8px; }
