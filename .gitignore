@@ -13,3 +13,9 @@ graphify-out/
 *.log
 server.*.txt
 node_modules/
+
+# Vercel (vínculo local do projeto)
+.vercel/
+
+.vercel
+.env*
