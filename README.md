@@ -3,6 +3,19 @@
 Calcula o preço de venda de uma impressão 3D a partir do resumo do fatiador.
 Tudo roda no navegador: nenhum arquivo é enviado para servidor nenhum.
 
+Site: **https://orca3d-ten.vercel.app** (Vercel, publica sozinho a cada envio para o GitHub).
+
+## Instalar no celular (vira app na tela inicial)
+
+- **iPhone:** abra o site no Safari, toque em **Compartilhar** (no iOS 26 fica dentro do botão ⋯),
+  depois **Adicionar à Tela de Início** e **Adicionar**. O próprio site mostra esse passo a passo no botão
+  **Instalar app**. Se o link foi aberto dentro do Instagram ou WhatsApp, abra no Safari primeiro.
+- **Android:** toque em **Instalar app** (o Chrome mostra a instalação) ou no menu ⋮ > **Instalar app**.
+- Instalado, abre em tela cheia, sem a barra do navegador, e funciona **sem internet** (a leitura de print
+  precisa de internet só na primeira vez, para baixar o leitor).
+- No celular, depois de gerar o orçamento, o botão **Enviar PDF** abre o menu de compartilhar
+  (WhatsApp, e-mail, Arquivos). **Colar print copiado** lê a imagem que você copiou.
+
 ## Como usar
 
 1. Clique duas vezes em **`iniciar-calculadora.bat`**. O navegador abre sozinho em `http://localhost:4173/`.
@@ -54,6 +67,9 @@ Padrões: filamento R$ 100/kg, energia R$ 0,95/kWh (EDP-ES), impressora 100 W (B
 | `js/pdf.js` | Monta o PDF do orçamento para o cliente |
 | `js/vendor/jspdf.umd.min.js` | Biblioteca jsPDF 2.5.2 (MIT), local para funcionar sem internet |
 | `js/app.js` | Interface: campos, cálculo ao vivo, custos salvos, copiar, emitir PDF |
+| `js/pwa.js` | App instalável: botão e passo a passo de instalação (iPhone/Android) |
+| `sw.js` | Service worker: deixa o app abrir sem internet (aumente `VERSION` ao mudar arquivos) |
+| `manifest.webmanifest`, `icons/` | Nome, cores e ícones do app (`python scripts/make-icons.py` recria os ícones) |
 | `serve.ps1` / `iniciar-calculadora.bat` | Servidor local do Windows, sem instalar nada |
 | `tests/` | Testes e arquivos de exemplo |
 
@@ -64,6 +80,8 @@ node --test tests/parsers.test.js     # funções de leitura e cálculo
 python tests/make-fixtures.py         # recria os prints e arquivos de exemplo
 # teste no navegador (precisa do playwright-core e do servidor rodando):
 PLAYWRIGHT_CORE=/caminho/para/playwright-core node tests/e2e.cjs http://localhost:4173/
+PLAYWRIGHT_CORE=/caminho/para/playwright-core node tests/pwa.cjs http://localhost:4173/            # app no celular
+PLAYWRIGHT_CORE=/caminho/para/playwright-core node tests/shoot-devices.cjs http://localhost:4173/ saida/  # fotos por aparelho
 ```
 
 ## Limitações

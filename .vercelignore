@@ -1,5 +1,6 @@
 # Arquivos que não vão para o site publicado na Vercel
 tests/
+scripts/
 serve.ps1
 iniciar-calculadora.bat
 package.json

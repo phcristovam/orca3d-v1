@@ -446,9 +446,41 @@
     $('dlgNumber').textContent = String(Number(s.lastNumber || 0) + 1).padStart(4, '0');
     $('dlgError').hidden = true;
     $('qBusinessBox').open = !s.business;
+    $('dlgEdit').hidden = false;
+    $('dlgDone').hidden = true;
     $('quoteDialog').showModal();
     update();
-    $('qClient').focus();
+    window.Orca3DPdf.preload();
+    // no celular, abrir o teclado na hora cobre a janela; deixa a pessoa tocar no campo
+    if (!isTouch()) $('qClient').focus();
+  }
+
+  const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+  let lastPdf = null;
+
+  /** Celular: depois de gerar, mostra "Enviar PDF" (WhatsApp, e-mail…) e "Abrir / salvar". */
+  function showPdfDone(number, pdf) {
+    lastPdf = pdf;
+    const file = new File([pdf.blob], pdf.name, { type: 'application/pdf' });
+    let canShareFile = false;
+    try { canShareFile = Boolean(navigator.canShare && navigator.canShare({ files: [file] })); } catch (_) { canShareFile = false; }
+    lastPdf.file = file;
+    $('doneNumber').textContent = String(number).padStart(4, '0');
+    $('doneFile').textContent = pdf.name;
+    $('dlgShare').hidden = !canShareFile;
+    $('dlgEdit').hidden = true;
+    $('dlgDone').hidden = false;
+    $('quoteDialog').scrollTop = 0;
+  }
+
+  async function sharePdf() {
+    if (!lastPdf) return;
+    try {
+      await navigator.share({ files: [lastPdf.file], title: lastPdf.name.replace(/\.pdf$/, '') });
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // pessoa fechou o menu de compartilhar
+      window.Orca3DPdf.saveBlob(lastPdf.blob, lastPdf.name);
+    }
   }
 
   async function generatePdf() {
@@ -466,7 +498,8 @@
     btn.disabled = true;
     btn.textContent = 'Gerando…';
     try {
-      const name = await window.Orca3DPdf.createQuotePdf({
+      const mobile = isTouch();
+      const pdf = await window.Orca3DPdf.createQuotePdf({
         number,
         issuedAt: new Date(),
         validDays: valid,
@@ -475,13 +508,14 @@
         business: settings.business,
         contact: settings.contact,
         quote: lastQuote,
-      });
+      }, { download: !mobile });
       saveQuoteSettings({ lastNumber: number });
-      $('quoteDialog').close();
       $('qClient').value = '';
       $('qDescription').value = '';
+      if (mobile) showPdfDone(number, pdf);
+      else $('quoteDialog').close();
       $('emitPdf').textContent = `PDF ${String(number).padStart(4, '0')} gerado ✓`;
-      $('emitPdf').dataset.lastFile = name;
+      $('emitPdf').dataset.lastFile = pdf.name;
       clearTimeout(emitTimer);
       emitTimer = setTimeout(() => { $('emitPdf').textContent = 'Emitir orçamento em PDF'; }, 3500);
     } catch (e) {
@@ -546,6 +580,33 @@
 
     $('emitPdf').addEventListener('click', openQuoteDialog);
     $('dlgCancel').addEventListener('click', () => $('quoteDialog').close());
+    $('dlgClose').addEventListener('click', () => $('quoteDialog').close());
+    $('dlgShare').addEventListener('click', sharePdf);
+    $('dlgOpen').addEventListener('click', () => { if (lastPdf) window.Orca3DPdf.saveBlob(lastPdf.blob, lastPdf.name); });
+    $('quoteDialog').addEventListener('click', event => {
+      if (event.target === $('quoteDialog')) $('quoteDialog').close(); // toque fora da janela fecha
+    });
+
+    // "Colar print copiado": lê a imagem da área de transferência (útil no celular, sem Ctrl + V)
+    if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+      $('pasteBtn').hidden = false;
+      $('pasteBtn').addEventListener('click', async () => {
+        try {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const type = item.types.find(t => t.startsWith('image/'));
+            if (type) {
+              const blob = await item.getType(type);
+              loadFile(new File([blob], `print.${type.split('/')[1] || 'png'}`, { type }));
+              return;
+            }
+          }
+          setStatus('warn', 'Não há imagem copiada. Abra o print, toque em Copiar e depois aqui. Ou toque na área acima para escolher da galeria.');
+        } catch (e) {
+          setStatus('warn', 'O navegador não liberou a área de transferência. Toque na área acima para escolher o print da galeria.');
+        }
+      });
+    }
     $('quoteDialog').addEventListener('close', update);
     $('qPix').addEventListener('input', update);
     $('quoteForm').addEventListener('submit', e => { e.preventDefault(); generatePdf(); });

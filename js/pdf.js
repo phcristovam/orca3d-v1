@@ -180,13 +180,34 @@
     return doc;
   }
 
-  async function createQuotePdf(data) {
+  /**
+   * Gera o PDF. options.download = true baixa na hora (computador).
+   * Sempre devolve { name, blob } para compartilhar ou abrir depois (celular).
+   */
+  async function createQuotePdf(data, options = {}) {
     const jsPDF = await loadJsPdf();
     const doc = draw(jsPDF, data);
     const name = fileName(data.number, data.client);
-    doc.save(name);
-    return name;
+    const blob = doc.output('blob');
+    if (options.download !== false) saveBlob(blob, name);
+    return { name, blob };
   }
 
-  window.Orca3DPdf = { createQuotePdf, fileName };
+  /** Baixa (ou abre, no iPhone) um arquivo gerado no navegador. */
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  /** Carrega o gerador antes do clique (no celular o compartilhamento precisa ser rápido). */
+  function preload() { return loadJsPdf().catch(() => {}); }
+
+  window.Orca3DPdf = { createQuotePdf, saveBlob, preload, fileName };
 })();

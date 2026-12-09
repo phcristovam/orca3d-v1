@@ -2,10 +2,22 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Orça3D · Calculadora de Custos 3D</title>
-  <meta name="description" content="Calcule o preço de venda de impressões 3D a partir do print do fatiador, do G-code ou do arquivo .gcode.3mf." />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23123d35'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%23ccefe3'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
+  <meta name="description" content="Calcule o preço de venda de impressões 3D a partir do print do MakerWorld, do fatiador ou do arquivo fatiado, e emita o orçamento em PDF." />
+
+  <!-- app instalável (tela inicial do iPhone e do Android) -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#f7f8f3" />
+  <meta name="application-name" content="Orça3D" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Orça3D" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -16,6 +28,10 @@
     <header class="topbar">
       <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span>Orça<span class="accent">3D</span></span></div>
       <span class="top-note">precificação simples para quem imprime</span>
+      <button type="button" class="install-btn" id="installBtn" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Instalar app
+      </button>
     </header>
 
     <section class="hero">
@@ -27,21 +43,27 @@
     <div class="layout">
       <div class="inputs">
         <section class="card" aria-labelledby="t-print">
-          <div class="section-title"><span class="step">01</span><div><h2 id="t-print">Dados da impressão</h2><p>Print do resumo do fatiador ou do perfil no MakerWorld, <b>.gcode</b> ou <b>.gcode.3mf</b>. Se preferir, digite os valores.</p></div></div>
+          <div class="section-title"><span class="step">01</span><div><h2 id="t-print">Dados da impressão</h2><p>Print do perfil no MakerWorld ou do resumo do fatiador, <b>.gcode</b> ou <b>.gcode.3mf</b>. Se preferir, digite os valores.</p></div></div>
 
           <label class="dropzone" id="dropzone">
             <input id="fileInput" class="sr-only" type="file" accept="image/*,.gcode,.gco,.g,.3mf,.bgcode,.stl" />
             <span class="drop-empty" id="dropEmpty">
               <span class="upload-icon" aria-hidden="true">↑</span>
-              <strong>Arraste aqui ou clique para escolher</strong>
-              <span>Print (também com Ctrl + V), .gcode ou .gcode.3mf</span>
+              <strong class="only-mouse">Arraste aqui ou clique para escolher</strong>
+              <strong class="only-touch">Toque para escolher o print</strong>
+              <span class="only-mouse">Print (também com Ctrl + V), .gcode ou .gcode.3mf</span>
+              <span class="only-touch">Da galeria de fotos ou dos arquivos (.gcode e .gcode.3mf também)</span>
             </span>
             <span class="drop-filled" id="dropFilled" hidden>
               <img id="preview" alt="Prévia do print enviado" hidden />
               <span class="file-chip" id="fileChip" hidden><span class="file-ext" id="fileExt">G</span><span id="fileName"></span></span>
-              <span class="drop-again">Clique ou arraste outro arquivo para trocar</span>
+              <span class="drop-again"><span class="only-mouse">Clique ou arraste outro arquivo para trocar</span><span class="only-touch">Toque para trocar</span></span>
             </span>
           </label>
+          <button type="button" class="paste-btn" id="pasteBtn" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4.5h6V3H9z" fill="currentColor"/><path d="M9 10h6M9 14h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            Colar print copiado
+          </button>
 
           <div class="status" id="status" role="status" aria-live="polite" data-tone="idle">A leitura automática preenche os campos abaixo.</div>
           <button type="button" class="status-fix" id="statusFix" hidden></button>
@@ -148,18 +170,20 @@
       </aside>
     </div>
 
-    <dialog class="quote-dialog" id="quoteDialog" aria-labelledby="t-dialog">
+    <dialog class="quote-dialog sheet" id="quoteDialog" aria-labelledby="t-dialog">
       <form method="dialog" id="quoteForm">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <div id="dlgEdit">
         <p class="eyebrow">ORÇAMENTO Nº <span id="dlgNumber">0001</span></p>
         <h2 id="t-dialog">Emitir orçamento em PDF</h2>
         <div class="fields">
           <label>Nome do cliente
-            <input id="qClient" type="text" autocomplete="off" placeholder="ex.: Maria Souza" />
+            <input id="qClient" type="text" autocomplete="off" autocapitalize="words" placeholder="ex.: Maria Souza" />
           </label>
           <label>Descrição da peça
-            <input id="qDescription" type="text" autocomplete="off" placeholder="ex.: Dragão articulado em PLA preto" />
+            <input id="qDescription" type="text" autocomplete="off" autocapitalize="sentences" placeholder="ex.: Dragão articulado em PLA preto" />
           </label>
-          <div class="fields two">
+          <div class="fields two keep">
             <label>Desconto no Pix (%)
               <input id="qPix" type="text" inputmode="decimal" autocomplete="off" />
             </label>
@@ -185,8 +209,54 @@
           <button type="button" class="link" id="dlgCancel">Cancelar</button>
           <button type="submit" class="emit" id="dlgGenerate">Gerar PDF</button>
         </div>
+        </div>
+
+        <div id="dlgDone" class="dlg-done" hidden>
+          <div class="done-icon" aria-hidden="true">✓</div>
+          <h2>Orçamento <span id="doneNumber">0001</span> pronto</h2>
+          <p class="done-file" id="doneFile"></p>
+          <button type="button" class="emit dark" id="dlgShare" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Enviar PDF (WhatsApp, e-mail…)
+          </button>
+          <button type="button" class="ghost light" id="dlgOpen">Abrir / salvar PDF</button>
+          <button type="button" class="link" id="dlgClose">Fechar</button>
+        </div>
       </form>
     </dialog>
+
+    <dialog class="install-dialog sheet" id="installDialog" aria-labelledby="t-install">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <img class="install-icon" src="/icons/icon-192.png" alt="" width="64" height="64" />
+      <h2 id="t-install">Instale o Orça3D no seu celular</h2>
+      <p class="install-lead">Ele fica na tela inicial como um app, abre em tela cheia e funciona mesmo sem internet.</p>
+
+      <ol class="install-steps" id="stepsIos" hidden>
+        <li><span class="step-n">1</span><span>Toque em <b>Compartilhar</b>
+          <svg class="ios-icon" viewBox="0 0 24 24" aria-label="ícone compartilhar"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M6 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="iosShareWhere">na barra de baixo do Safari</span></span></li>
+        <li><span class="step-n">2</span><span>Role a lista e toque em <b>Adicionar à Tela de Início</b>
+          <svg class="ios-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span></li>
+        <li><span class="step-n">3</span><span>Toque em <b>Adicionar</b>, no canto de cima</span></li>
+      </ol>
+
+      <ol class="install-steps" id="stepsAndroid" hidden>
+        <li><span class="step-n">1</span><span>Toque no menu <b>⋮</b> do navegador, no canto de cima</span></li>
+        <li><span class="step-n">2</span><span>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b></span></li>
+        <li><span class="step-n">3</span><span>Confirme em <b>Instalar</b></span></li>
+      </ol>
+
+      <p class="install-warn" id="installInApp" hidden>Você abriu este link dentro de outro app (Instagram, WhatsApp…). Para instalar, toque em <b>⋯</b> e escolha <b>Abrir no Safari</b>, ou digite <b>orca3d-ten.vercel.app</b> no Safari.</p>
+
+      <button type="button" class="emit dark" id="installClose">Entendi</button>
+    </dialog>
+
+    <div class="install-banner" id="installBanner" hidden>
+      <img src="/icons/icon-192.png" alt="" width="40" height="40" />
+      <div><strong>Use como app</strong><span>Coloque o Orça3D na tela inicial</span></div>
+      <button type="button" class="banner-go" id="bannerInstall">Instalar</button>
+      <button type="button" class="banner-x" id="bannerClose" aria-label="Agora não">✕</button>
+    </div>
 
     <footer>Orça3D · Calculadora de Custos 3D · tudo é calculado no seu navegador, nenhum arquivo é enviado para a internet</footer>
   </main>
@@ -196,5 +266,6 @@
   <script src="js/ocr.js"></script>
   <script src="js/pdf.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/pwa.js"></script>
 </body>
 </html>
