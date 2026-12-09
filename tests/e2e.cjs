@@ -1,0 +1,146 @@
+// Teste ponta a ponta no navegador (Chromium headless via playwright-core).
+// Uso: node tests/e2e.cjs [url]   (padrão http://localhost:4173/)
+// Precisa do playwright-core: defina PLAYWRIGHT_CORE com o caminho, ou tenha-o instalado.
+const fs = require('fs');
+const path = require('path');
+
+const pwPath = process.env.PLAYWRIGHT_CORE || 'playwright-core';
+const { chromium } = require(pwPath);
+const URL = process.argv[2] || 'http://localhost:4173/';
+const FIX = path.join(__dirname, 'fixtures');
+const SHOTS = process.env.SHOTS_DIR || '';
+
+function findChrome() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const base = path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  if (!fs.existsSync(base)) return undefined;
+  const dir = fs.readdirSync(base).filter(d => d.startsWith('chromium_headless_shell')).sort().pop();
+  return dir ? path.join(base, dir, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe') : undefined;
+}
+
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'PASSOU' : 'FALHOU'}  ${name}${detail ? `  ->  ${detail}` : ''}`);
+  if (!ok) failures++;
+}
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: findChrome() });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new globalThis.URL(URL).origin });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+
+  const state = () => page.evaluate(() => JSON.parse(JSON.stringify({
+    grams: document.getElementById('grams').value,
+    duration: document.getElementById('duration').value,
+    status: document.getElementById('status').textContent,
+    tone: document.getElementById('status').dataset.tone,
+    price: document.getElementById('resultBody').hidden ? null : document.getElementById('salePrice').textContent,
+    unit: document.getElementById('unitPrice').hidden ? null : document.getElementById('unitPrice').textContent,
+    empty: document.getElementById('emptyMsg').textContent,
+    plates: [...document.querySelectorAll('.plate-btn')].map(b => b.textContent),
+  }).replace(/\u00a0/g, ' ')));
+  const waitIdle = () => page.waitForFunction(() => document.getElementById('status').dataset.tone !== 'busy', null, { timeout: 180000 });
+  const upload = async file => { await page.setInputFiles('#fileInput', path.join(FIX, file)); await page.waitForTimeout(50); await waitIdle(); return state(); };
+  const type = async (id, value) => { await page.fill(`#${id}`, value); return state(); };
+
+  await page.goto(URL);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  let s = await state();
+  check('página abre sem resultado e sem erros', s.price === null && errors.length === 0, errors.join(' | '));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-vazio.png'), fullPage: true });
+
+  // prints (OCR)
+  const prints = [
+    ['print-bambu-ptbr-escuro.png', '36,71', '1h 52m'],
+    ['print-bambu-en-claro.png', '40,02', '3h 11m'],
+    ['print-curto-45min.png', '3,62', '45m'],
+  ];
+  for (const [file, g, t] of prints) {
+    const t0 = Date.now();
+    s = await upload(file);
+    check(`print ${file}`, s.grams === g && s.duration === t && s.tone === 'ok' && !!s.price,
+      `${((Date.now() - t0) / 1000).toFixed(1)}s · ${s.grams} g · ${s.duration} · ${s.price} · "${s.status}"`);
+  }
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-print.png'), fullPage: true });
+
+  // arquivos fatiados
+  s = await upload('bambu.gcode');
+  check('G-code Bambu', s.grams === '36,71' && s.duration === '1h 52m' && s.price === 'R$ 23,09', `${s.grams} · ${s.duration} · ${s.price}`);
+  s = await upload('prusa.gcode');
+  check('G-code Prusa (2 filamentos, 1 dia)', s.grams === '21,87' && s.duration === '26h 03m', `${s.grams} · ${s.duration} · ${s.price}`);
+  s = await upload('cura.gcode');
+  check('G-code Cura (peso estimado)', s.grams === '36,82' && s.duration === '1h 52m' && /estimado/.test(s.status), `${s.grams} · ${s.duration} · "${s.status}"`);
+  s = await upload('projeto.gcode.3mf');
+  check('.gcode.3mf com 2 placas', s.grams === '36,71' && s.duration === '1h 52m' && s.plates.length === 3, `${s.plates.join(' | ')}`);
+  await page.click('.plate-btn[data-key="1"]');
+  s = await state();
+  check('troca para a placa 2', s.grams === '3,62' && s.duration === '45m', `${s.grams} · ${s.duration}`);
+  await page.click('.plate-btn[data-key="all"]');
+  s = await state();
+  check('soma de todas as placas', s.grams === '40,33' && s.duration === '2h 38m', `${s.grams} · ${s.duration}`);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-3mf.png'), fullPage: true });
+
+  s = await upload('projeto-nao-fatiado.3mf');
+  check('3MF não fatiado avisa e NÃO mostra preço antigo', s.tone === 'error' && s.price === null && /não foi fatiado/.test(s.status), `"${s.status}"`);
+
+  fs.writeFileSync(path.join(require('os').tmpdir(), 'orca-modelo.stl'), 'solid x\nendsolid x\n');
+  await page.setInputFiles('#fileInput', path.join(require('os').tmpdir(), 'orca-modelo.stl'));
+  await waitIdle();
+  s = await state();
+  check('STL sem fatiar avisa', s.tone === 'error' && /sem fatiar/.test(s.status), `"${s.status}"`);
+
+  // digitação manual
+  await page.click('#clearPrint');
+  await type('grams', '10');
+  for (const [t, expect] of [['45m', '= 45 min'], ['1:30', '= 1 h 30 min'], ['2', '= 2 h 00 min'], ['2h 35m', '= 2 h 35 min']]) {
+    s = await type('duration', t);
+    const hint = await page.textContent('#durationHint');
+    check(`tempo digitado "${t}"`, !!s.price && hint === expect, `${hint} · ${s.price}`);
+  }
+  s = await type('duration', 'abc');
+  const bad = await page.getAttribute('#duration', 'aria-invalid');
+  check('tempo inválido fica vermelho e esconde o preço', bad === 'true' && s.price === null, s.empty);
+  await type('duration', '1h52m');
+  s = await type('grams', '36,71');
+  check('peso com vírgula + padrões = R$ 23,09 (mesma conta da versão antiga)', s.price === 'R$ 23,09', s.price);
+
+  // custos opcionais + quantidade
+  await page.click('#advanced summary');
+  await type('machine', '1');
+  await type('failure', '10');
+  await type('extras', '2,50');
+  s = await type('quantity', '4');
+  check('custos opcionais e preço por peça', !!s.unit && s.price !== 'R$ 23,09', `${s.price} · ${s.unit}`);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-completo.png'), fullPage: true });
+
+  await page.click('#copy');
+  await page.waitForTimeout(200);
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  check('copiar orçamento traz o detalhamento', /Preço sugerido/.test(copied) && /Por peça \(4 peças\)/.test(copied) && /Extras/.test(copied), copied.replace(/\n/g, ' / '));
+
+  // custos salvos
+  await page.reload();
+  const saved = await page.evaluate(() => ['machine', 'failure', 'extras'].map(id => document.getElementById(id).value).join('|'));
+  const advOpen = await page.evaluate(() => document.getElementById('advanced').open);
+  check('custos continuam salvos depois de recarregar', saved === '1|10|2,50' && advOpen, saved);
+  await page.click('#resetDefaults');
+  const reset = await page.evaluate(() => ['filament', 'kwh', 'watts', 'margin', 'machine'].map(id => document.getElementById(id).value).join('|'));
+  check('restaurar padrões', reset === '100|0,95|100|500|0', reset);
+
+  // celular
+  await page.setViewportSize({ width: 390, height: 844 });
+  await upload('print-bambu-ptbr-escuro.png');
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check('celular sem rolagem lateral', overflow === 0, `sobra ${overflow}px`);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mobile.png'), fullPage: true });
+
+  check('nenhum erro de JavaScript no console', errors.length === 0, errors.join(' | '));
+  await browser.close();
+  console.log(failures ? `\n${failures} teste(s) falharam` : '\nTodos os testes passaram');
+  process.exit(failures ? 1 : 0);
+})().catch(err => { console.error(err); process.exit(1); });

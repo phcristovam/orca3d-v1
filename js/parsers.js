@@ -1,0 +1,273 @@
+/*
+ * Orça3D · funções puras (sem DOM): leitura de números, tempos, G-code,
+ * 3MF fatiado, texto do print (OCR) e cálculo do orçamento.
+ * Funciona no navegador (window.Orca3D) e no Node (require) para os testes.
+ */
+(function (root) {
+  'use strict';
+
+  /* ---------- números ---------- */
+
+  /** Aceita "36,71", "36.71", "1.234,56", "1,234.56", "R$ 100". Retorna NaN se inválido. */
+  function parseNumber(raw) {
+    if (typeof raw === 'number') return raw;
+    if (raw == null) return NaN;
+    let s = String(raw).trim().replace(/^r\$\s*/i, '').replace(/\s+/g, '');
+    if (!s) return NaN;
+    const lastDot = s.lastIndexOf('.');
+    const lastComma = s.lastIndexOf(',');
+    if (lastDot >= 0 && lastComma >= 0) {
+      // o separador que aparece por último é o decimal
+      s = lastComma > lastDot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    } else if (lastComma >= 0) {
+      s = s.replace(',', '.');
+    }
+    return /^-?\d*\.?\d+$/.test(s) ? parseFloat(s) : NaN;
+  }
+
+  /* ---------- tempo ---------- */
+
+  const UNIT_MINUTES = { d: 1440, h: 60, m: 1, s: 1 / 60 };
+  const DURATION_TOKEN = /(\d+(?:[.,]\d+)?)\s*(dias?|days?|d|horas?|hours?|hrs?|hr|h|minutos?|minutes?|mins?|m|segundos?|seconds?|secs?|seg|s)(?![a-zà-ú])/gi;
+
+  function unitOf(word) {
+    const w = word.toLowerCase();
+    if (w[0] === 'd') return 'd';
+    if (w[0] === 'h') return 'h';
+    if (w[0] === 'm') return 'm';
+    return 's';
+  }
+
+  /**
+   * Converte texto de duração em minutos.
+   * Aceita: "2h 35m", "1h52m", "45m", "45m26s", "1d 2h 3m 4s", "2 horas e 30 minutos",
+   * "1:30" (h:mm), "1:30:15" (h:mm:ss), "2" ou "2,5" (número solto = horas).
+   * Retorna null quando não entende.
+   */
+  function parseDuration(raw) {
+    if (raw == null) return null;
+    const s = String(raw).trim().toLowerCase();
+    if (!s) return null;
+
+    const clock = s.match(/^(\d+):([0-5]?\d)(?::([0-5]?\d))?$/);
+    if (clock) return Number(clock[1]) * 60 + Number(clock[2]) + (clock[3] ? Number(clock[3]) / 60 : 0);
+
+    if (/^\d+(?:[.,]\d+)?$/.test(s)) return parseFloat(s.replace(',', '.')) * 60;
+
+    let total = 0;
+    let found = false;
+    const rest = s.replace(DURATION_TOKEN, (_, num, unit) => {
+      total += parseFloat(num.replace(',', '.')) * UNIT_MINUTES[unitOf(unit)];
+      found = true;
+      return ' ';
+    });
+    // sobrou algo que não é tempo? então não arriscamos
+    if (!found || /[a-z0-9]/i.test(rest.replace(/\b(e|and)\b/g, '').replace(/[,;]/g, ''))) return null;
+    return total;
+  }
+
+  /** 112.5 -> "1 h 53 min"; 45.4 -> "45 min"; 1563 -> "26 h 03 min" */
+  function formatDuration(minutes) {
+    if (!Number.isFinite(minutes) || minutes <= 0) return '';
+    const total = Math.round(minutes);
+    if (total < 1) return 'menos de 1 min';
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (!h) return `${m} min`;
+    return `${h} h ${String(m).padStart(2, '0')} min`;
+  }
+
+  /* ---------- filamento ---------- */
+
+  /** Metros de filamento -> gramas (padrão PLA 1,75 mm, 1,24 g/cm³). */
+  function metersToGrams(meters, diameterMm = 1.75, density = 1.24) {
+    const radiusCm = diameterMm / 20;
+    return Math.PI * radiusCm * radiusCm * meters * 100 * density;
+  }
+
+  const sum = list => list.reduce((a, b) => a + b, 0);
+
+  /* ---------- G-code ---------- */
+
+  /**
+   * Lê o resumo que os fatiadores gravam como comentário no G-code.
+   * Suporta Bambu Studio, Orca Slicer, PrusaSlicer, SuperSlicer, Cura e Simplify3D.
+   */
+  function parseGcodeText(text) {
+    const out = { grams: null, minutes: null, slicer: null, estimatedWeight: false };
+    if (!text) return out;
+    let m;
+
+    if (/bambustudio/i.test(text)) out.slicer = 'Bambu Studio';
+    else if (/orcaslicer/i.test(text)) out.slicer = 'Orca Slicer';
+    else if (/prusaslicer/i.test(text)) out.slicer = 'PrusaSlicer';
+    else if (/superslicer/i.test(text)) out.slicer = 'SuperSlicer';
+    else if (/;\s*Generated with Cura|;FLAVOR:/i.test(text)) out.slicer = 'Cura';
+    else if (/simplify3d/i.test(text)) out.slicer = 'Simplify3D';
+
+    // peso (g)
+    if ((m = text.match(/;\s*total filament weight \[g\]\s*[:=]\s*([\d.]+)/i))
+      || (m = text.match(/;\s*total filament used \[g\]\s*[:=]\s*([\d.]+)/i))) {
+      out.grams = parseFloat(m[1]);
+    } else if ((m = text.match(/;\s*filament used \[g\]\s*[:=]\s*([\d.,\s]+)/i))) {
+      out.grams = sum(m[1].split(',').map(v => parseFloat(v)).filter(Number.isFinite));
+    } else if ((m = text.match(/;\s*plastic weight:\s*([\d.]+)\s*g/i))) {
+      out.grams = parseFloat(m[1]);
+    } else if ((m = text.match(/;\s*filament used:\s*([\d.,\s]+?)\s*m\b/i))) {
+      // Cura: só informa metros (pode ter vários extrusores separados por vírgula)
+      const meters = sum(m[1].split(',').map(v => parseFloat(v)).filter(Number.isFinite));
+      out.grams = metersToGrams(meters);
+      out.estimatedWeight = true;
+    }
+
+    // tempo
+    if ((m = text.match(/total estimated time\s*[:=]\s*([^;\r\n]+)/i))
+      || (m = text.match(/estimated printing time \(normal mode\)\s*[:=]\s*([^;\r\n]+)/i))
+      || (m = text.match(/estimated printing time\s*[:=]\s*([^;\r\n]+)/i))
+      || (m = text.match(/;\s*build time:\s*([^;\r\n]+)/i))) {
+      out.minutes = parseDuration(m[1].trim());
+    }
+    if (out.minutes == null && (m = text.match(/^;\s*(?:PRINT\.)?TIME:\s*(\d+)/im))) {
+      out.minutes = Number(m[1]) / 60;
+    }
+
+    if (!(out.grams > 0)) out.grams = null;
+    if (!(out.minutes > 0)) out.minutes = null;
+    return out;
+  }
+
+  /* ---------- 3MF fatiado (Bambu Studio / Orca Slicer) ---------- */
+
+  function attr(tag, name) {
+    const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`, 'i'));
+    return m ? m[1] : null;
+  }
+
+  /** Lê Metadata/slice_info.config. Retorna [{ index, grams, minutes, filaments: [...] }]. */
+  function parseSliceInfo(xml) {
+    const plates = [];
+    const blocks = String(xml || '').match(/<plate\b[\s\S]*?<\/plate>/gi) || [];
+    for (const block of blocks) {
+      const meta = {};
+      for (const tag of block.match(/<metadata\b[^>]*>/gi) || []) {
+        const key = attr(tag, 'key');
+        if (key) meta[key] = attr(tag, 'value');
+      }
+      const filaments = (block.match(/<filament\b[^>]*>/gi) || []).map(tag => ({
+        type: attr(tag, 'type') || '',
+        color: attr(tag, 'color') || '',
+        grams: parseFloat(attr(tag, 'used_g')) || 0,
+      }));
+      let grams = parseFloat(meta.weight);
+      if (!(grams > 0)) grams = sum(filaments.map(f => f.grams));
+      const seconds = parseFloat(meta.prediction);
+      plates.push({
+        index: parseInt(meta.index, 10) || plates.length + 1,
+        grams: grams > 0 ? grams : null,
+        minutes: seconds > 0 ? seconds / 60 : null,
+        filaments,
+      });
+    }
+    return plates.filter(p => p.grams || p.minutes);
+  }
+
+  /* ---------- texto do print (OCR) ---------- */
+
+  function maxOf(values) {
+    const ok = values.filter(v => Number.isFinite(v) && v > 0);
+    return ok.length ? Math.max(...ok) : null;
+  }
+
+  function gramsIn(chunk) {
+    if (!chunk) return null;
+    // "36.71 g" (o OCR às vezes troca o g por q ou 9)
+    const decimals = maxOf([...chunk.matchAll(/(\d{1,5}\.\d{1,3})\s*[gq9](?![a-z0-9])/gi)].map(m => parseFloat(m[1])));
+    if (decimals) return decimals;
+    // "3671 g" quando o OCR perde o ponto decimal
+    const compact = maxOf([...chunk.matchAll(/(?<![\d.])(\d{3,6})\s*[gq](?![a-z0-9])/gi)]
+      .map(m => parseFloat(`${m[1].slice(0, -2)}.${m[1].slice(-2)}`)));
+    if (compact) return compact;
+    // "12.34 m 36.71" (o g sumiu): número depois do comprimento em metros
+    return maxOf([...chunk.matchAll(/\d+\.\d+\s*m\s+(\d{1,5}\.\d{1,3})/gi)].map(m => parseFloat(m[1])));
+  }
+
+  /** Gramatura total no resumo do fatiador. Ignora o custo calculado pelo fatiador. */
+  function extractGrams(rawText) {
+    const text = String(rawText || '').replace(/(\d),(\d)/g, '$1.$2');
+    const stop = text.search(/\b(custo|cost|tempos?\s+de\s+troca|filament\s+change|estimativa|estimation|tempo|time)\b/i);
+    const area = stop > 0 ? text.slice(0, stop) : text;
+    const rows = area.split(/\r?\n/).filter(r => r.trim());
+    const totalRow = [...rows].reverse().find(r => /total/i.test(r) && /\d/.test(r));
+    return gramsIn(totalRow) ?? gramsIn(area);
+  }
+
+  const TIME_VALUE = '((?:\\d+\\s*(?:min|[dhms])\\s*){1,4})(?![a-z])';
+  const TIME_LABELS = [
+    'tempo\\s*total', 'total\\s*time', 'total\\s*estimated\\s*time', 'tempo\\s*estimado\\s*total',
+    'tempo\\s*estimado', 'estimated\\s*time', 'tempo\\s*de\\s*impress[aã]o', 'print(?:ing)?\\s*time',
+  ];
+
+  /** Tempo total no resumo do fatiador (minutos) ou null. */
+  function extractTime(rawText) {
+    const text = String(rawText || '');
+    for (const label of TIME_LABELS) {
+      const m = text.match(new RegExp(`${label}[^\\d\\r\\n]{0,40}?${TIME_VALUE}`, 'i'));
+      if (m) {
+        const minutes = parseDuration(m[1].replace(/\s+/g, ''));
+        if (minutes > 0) return minutes;
+      }
+    }
+    // sem rótulo legível: maior duração "com cara de tempo" (tem h/d, ou min+seg)
+    const candidates = [...text.matchAll(/(?<![\d.])((?:\d+\s*d\s*)?(?:\d+\s*h\s*)?(?:\d+\s*m(?![a-z])\s*)?(?:\d+\s*s)?)(?![a-z0-9])/gi)]
+      .map(m => m[1].replace(/\s+/g, ''))
+      .filter(v => /[hd]/i.test(v) || /\d+m\d+s/i.test(v))
+      .map(parseDuration);
+    return maxOf(candidates);
+  }
+
+  function parseSlicerSummary(text) {
+    return { grams: extractGrams(text), minutes: extractTime(text) };
+  }
+
+  /* ---------- orçamento ---------- */
+
+  /**
+   * custo de produção = filamento + energia + desgaste da máquina
+   * custo total       = produção + reserva para falhas (% da produção) + extras fixos
+   * preço sugerido    = custo total + margem (% do custo total)
+   */
+  function calcQuote(input) {
+    const n = v => (Number.isFinite(v) && v > 0 ? v : 0);
+    const grams = n(input.grams);
+    const minutes = n(input.minutes);
+    const hours = minutes / 60;
+    const quantity = Math.max(1, Math.round(n(input.quantity) || 1));
+
+    const material = grams / 1000 * n(input.filamentPrice);
+    const energy = n(input.watts) / 1000 * hours * n(input.kwhPrice);
+    const machine = hours * n(input.machinePerHour);
+    const production = material + energy + machine;
+    const failure = production * n(input.failurePct) / 100;
+    const extras = n(input.extras);
+    const cost = production + failure + extras;
+    const profit = cost * n(input.marginPct) / 100;
+    const price = cost + profit;
+    return { grams, minutes, quantity, material, energy, machine, failure, extras, cost, profit, price, unitPrice: price / quantity };
+  }
+
+  function money(value) {
+    return (Number.isFinite(value) ? value : 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
+  function formatNumber(value, digits = 2) {
+    return Number.isFinite(value) ? value.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: digits }) : '';
+  }
+
+  const api = {
+    parseNumber, parseDuration, formatDuration, metersToGrams,
+    parseGcodeText, parseSliceInfo, extractGrams, extractTime, parseSlicerSummary,
+    calcQuote, money, formatNumber,
+  };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Orca3D = api;
+})(typeof window !== 'undefined' ? window : globalThis);

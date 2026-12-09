@@ -1,0 +1,11 @@
+{
+  "name": "orca3d",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Calculadora de custos e preço de venda para impressão 3D",
+  "scripts": {
+    "test": "node --test tests/parsers.test.js",
+    "test:e2e": "node tests/e2e.cjs",
+    "fixtures": "python tests/make-fixtures.py"
+  }
+}

@@ -1,0 +1,59 @@
+# Orça3D · Calculadora de Custos 3D
+
+Calcula o preço de venda de uma impressão 3D a partir do resumo do fatiador.
+Tudo roda no navegador: nenhum arquivo é enviado para servidor nenhum.
+
+## Como usar
+
+1. Clique duas vezes em **`iniciar-calculadora.bat`**. O navegador abre sozinho em `http://localhost:4173/`.
+2. Envie os dados da impressão de um destes jeitos:
+   - **Print do resumo do fatiador**: arraste, clique para escolher ou cole com `Ctrl + V`.
+     Funciona melhor com o quadro de resumo recortado (`Win + Shift + S`).
+   - **Arquivo fatiado**: `.gcode` (Bambu Studio, Orca, PrusaSlicer, Cura, Simplify3D) ou `.gcode.3mf`
+     (Bambu Studio / Orca). É o jeito mais preciso. Se o 3MF tiver várias placas, dá para escolher uma ou somar todas.
+   - **Digitando**: peso em gramas e tempo (`2h 35m`, `45m`, `1:30` ou só `2` para 2 horas).
+3. Ajuste seus custos. Eles ficam salvos no navegador.
+4. Clique em **Copiar orçamento** para levar o detalhamento para o WhatsApp ou e-mail.
+
+## Como o preço é calculado
+
+```
+filamento  = gramas ÷ 1000 × preço do kg
+energia    = watts ÷ 1000 × horas × tarifa do kWh
+desgaste   = horas × R$/h da máquina                (opcional)
+produção   = filamento + energia + desgaste
+falhas     = produção × % de reserva                (opcional)
+custo total = produção + falhas + extras por pedido (opcional)
+preço      = custo total + margem de lucro (% sobre o custo total)
+por peça   = preço ÷ quantidade de peças
+```
+
+Padrões: filamento R$ 100/kg, energia R$ 0,95/kWh (EDP-ES), impressora 100 W (Bambu Lab A1) e margem de 500%.
+
+## Estrutura
+
+| Arquivo | O que faz |
+|---|---|
+| `index.html` | Página |
+| `css/styles.css` | Visual |
+| `js/parsers.js` | Funções puras: números, tempos, G-code, 3MF, texto do print e cálculo |
+| `js/files.js` | Abre `.gcode` e `.gcode.3mf` (ZIP) no navegador |
+| `js/ocr.js` | Lê o print com Tesseract.js (baixado só na primeira imagem) |
+| `js/app.js` | Interface: campos, cálculo ao vivo, custos salvos, copiar |
+| `serve.ps1` / `iniciar-calculadora.bat` | Servidor local do Windows, sem instalar nada |
+| `tests/` | Testes e arquivos de exemplo |
+
+## Testes
+
+```bash
+node --test tests/parsers.test.js     # funções de leitura e cálculo
+python tests/make-fixtures.py         # recria os prints e arquivos de exemplo
+# teste no navegador (precisa do playwright-core e do servidor rodando):
+PLAYWRIGHT_CORE=/caminho/para/playwright-core node tests/e2e.cjs http://localhost:4173/
+```
+
+## Limitações
+
+- A leitura de print precisa de internet na primeira vez (baixa o Tesseract.js). Arquivos `.gcode`/`.3mf` funcionam offline.
+- `.bgcode` (G-code binário da Prusa) não é suportado: exporte em `.gcode` comum.
+- No Cura o G-code só traz metros de filamento; o peso é estimado para PLA 1,75 mm.

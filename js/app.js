@@ -1,0 +1,432 @@
+/*
+ * Orça3D · interface: envio de arquivo, preenchimento dos campos,
+ * cálculo ao vivo, custos salvos no navegador e cópia do orçamento.
+ */
+(function () {
+  'use strict';
+  const P = window.Orca3D;
+  const F = window.Orca3DFiles;
+  const O = window.Orca3DOcr;
+  const $ = id => document.getElementById(id);
+
+  const STORE_KEY = 'orca3d.custos.v1';
+  const DEFAULTS = { filament: '100', kwh: '0,95', watts: '100', margin: '500', machine: '0', failure: '0', extras: '0' };
+  const COST_FIELDS = Object.keys(DEFAULTS);
+  const OPTIONAL = ['machine', 'failure', 'extras'];
+
+  const HINTS = {}; // texto original de cada dica, para restaurar
+  let loadToken = 0;
+  let plates = [];
+  let lastQuote = null;
+  let copyTimer = null;
+
+  /* ---------- custos salvos ---------- */
+
+  function loadSettings() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (_) { saved = {}; }
+    for (const key of COST_FIELDS) $(key).value = saved[key] != null ? saved[key] : DEFAULTS[key];
+    if (OPTIONAL.some(k => P.parseNumber($(k).value) > 0)) $('advanced').open = true;
+  }
+
+  function saveSettings() {
+    const data = {};
+    for (const key of COST_FIELDS) data[key] = $(key).value;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (_) { /* modo anônimo etc. */ }
+  }
+
+  /* ---------- status e campos ---------- */
+
+  function setStatus(tone, text) {
+    const el = $('status');
+    el.dataset.tone = tone;
+    el.textContent = text;
+  }
+
+  function setHint(id, text, tone) {
+    const el = $(`${id}Hint`);
+    if (!el) return;
+    el.textContent = text != null ? text : HINTS[id];
+    el.className = tone || '';
+  }
+
+  function markField(id, invalid, message) {
+    $(id).setAttribute('aria-invalid', invalid ? 'true' : 'false');
+    if (invalid) setHint(id, message, 'bad');
+  }
+
+  function flash(id) {
+    const el = $(id);
+    el.classList.remove('filled');
+    void el.offsetWidth; // reinicia a animação
+    el.classList.add('filled');
+  }
+
+  function toInputGrams(grams) {
+    return P.formatNumber(Math.round(grams * 100) / 100, 2);
+  }
+
+  function toInputDuration(minutes) {
+    const total = Math.round(minutes);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+  }
+
+  function fillPrint(grams, minutes) {
+    if (grams) { $('grams').value = toInputGrams(grams); flash('grams'); }
+    if (minutes) { $('duration').value = toInputDuration(minutes); flash('duration'); }
+  }
+
+  /* ---------- cálculo ---------- */
+
+  function readCost(id, { required }) {
+    const raw = $(id).value.trim();
+    if (!raw) {
+      if (required) { markField(id, true, 'Preencha este valor (pode ser 0)'); return { ok: false }; }
+      markField(id, false); setHint(id); return { ok: true, value: 0 };
+    }
+    const value = P.parseNumber(raw);
+    if (!Number.isFinite(value) || value < 0) {
+      markField(id, true, 'Digite só o número, ex.: 0,95');
+      return { ok: false };
+    }
+    markField(id, false);
+    setHint(id);
+    return { ok: true, value };
+  }
+
+  function update() {
+    const missing = [];
+    let valid = true;
+
+    // peso
+    const gRaw = $('grams').value.trim();
+    const grams = P.parseNumber(gRaw);
+    if (!gRaw) { markField('grams', false); setHint('grams'); missing.push('o peso'); }
+    else if (!(grams > 0)) { markField('grams', true, 'Digite só o número de gramas, ex.: 36,71'); valid = false; }
+    else { markField('grams', false); setHint('grams'); }
+
+    // tempo
+    const dRaw = $('duration').value.trim();
+    const minutes = P.parseDuration(dRaw);
+    if (!dRaw) { markField('duration', false); setHint('duration'); missing.push('o tempo'); }
+    else if (!(minutes > 0)) { markField('duration', true, 'Não entendi. Use 2h 35m, 45m ou 1:30'); valid = false; }
+    else { markField('duration', false); setHint('duration', `= ${P.formatDuration(minutes)}`, 'good'); }
+
+    // quantidade
+    const qRaw = $('quantity').value.trim();
+    let quantity = 1;
+    if (qRaw) {
+      const q = P.parseNumber(qRaw);
+      if (!(q >= 1) || Math.round(q) !== q) { markField('quantity', true, 'Use um número inteiro, ex.: 4'); valid = false; }
+      else { quantity = q; markField('quantity', false); setHint('quantity', q > 1 ? `Preço dividido por ${q}` : null, q > 1 ? 'good' : ''); }
+    } else { markField('quantity', false); setHint('quantity'); }
+
+    // custos
+    const cost = {};
+    for (const key of COST_FIELDS) {
+      const r = readCost(key, { required: !OPTIONAL.includes(key) });
+      if (!r.ok) valid = false;
+      cost[key] = r.value;
+    }
+
+    if (missing.length || !valid) {
+      lastQuote = null;
+      $('resultBody').hidden = true;
+      $('resultEmpty').hidden = false;
+      $('emptyMsg').textContent = !valid
+        ? 'Corrija os campos marcados em vermelho para ver o preço.'
+        : missing.length === 2
+          ? 'Envie o print ou preencha o peso e o tempo para ver o preço.'
+          : `Falta só ${missing[0]} da impressão para calcular.`;
+      return;
+    }
+
+    const q = P.calcQuote({
+      grams, minutes, quantity,
+      filamentPrice: cost.filament, kwhPrice: cost.kwh, watts: cost.watts,
+      machinePerHour: cost.machine, failurePct: cost.failure, extras: cost.extras, marginPct: cost.margin,
+    });
+    q.marginPct = cost.margin;
+    lastQuote = q;
+    render(q);
+  }
+
+  function render(q) {
+    $('resultEmpty').hidden = true;
+    $('resultBody').hidden = false;
+    $('salePrice').textContent = P.money(q.price);
+    $('unitPrice').hidden = q.quantity <= 1;
+    $('unitPrice').textContent = `${P.money(q.unitPrice)} por peça (${q.quantity} peças)`;
+    $('jobSummary').textContent = `${P.formatNumber(q.grams, 2)} g de filamento · ${P.formatDuration(q.minutes)} de impressão`;
+    $('materialCost').textContent = P.money(q.material);
+    $('energyCost').textContent = P.money(q.energy);
+    $('machineCost').textContent = P.money(q.machine);
+    $('failureCost').textContent = P.money(q.failure);
+    $('extrasCost').textContent = P.money(q.extras);
+    $('machineRow').hidden = !(q.machine > 0);
+    $('failureRow').hidden = !(q.failure > 0);
+    $('extrasRow').hidden = !(q.extras > 0);
+    $('totalCost').textContent = P.money(q.cost);
+    $('profitLabel').textContent = `Lucro (margem de ${P.formatNumber(q.marginPct, 2)}%)`;
+    $('profitCost').textContent = P.money(q.profit);
+    $('formula').textContent = `Custo total de ${P.money(q.cost)} + ${P.formatNumber(q.marginPct, 2)}% de margem = ${P.money(q.price)}.`;
+  }
+
+  /* ---------- arquivo / print ---------- */
+
+  function showFile(file, kind) {
+    $('dropEmpty').hidden = true;
+    $('dropFilled').hidden = false;
+    const img = $('preview');
+    if (img.dataset.url) { URL.revokeObjectURL(img.dataset.url); delete img.dataset.url; }
+    if (kind === 'image') {
+      img.dataset.url = URL.createObjectURL(file);
+      img.src = img.dataset.url;
+      img.hidden = false;
+      $('fileChip').hidden = true;
+    } else {
+      img.hidden = true;
+      img.removeAttribute('src');
+      $('fileChip').hidden = false;
+      $('fileName').textContent = file.name || 'arquivo';
+      const ext = (file.name || '').toLowerCase().endsWith('.3mf') ? '3MF' : (file.name || '').split('.').pop().toUpperCase().slice(0, 6);
+      $('fileExt').textContent = ext || '?';
+    }
+  }
+
+  function resetDropzone() {
+    const img = $('preview');
+    if (img.dataset.url) { URL.revokeObjectURL(img.dataset.url); delete img.dataset.url; }
+    img.removeAttribute('src');
+    $('dropEmpty').hidden = false;
+    $('dropFilled').hidden = true;
+    $('fileInput').value = '';
+  }
+
+  function clearPrintData() {
+    $('grams').value = '';
+    $('duration').value = '';
+    plates = [];
+    $('plates').hidden = true;
+    $('platesList').innerHTML = '';
+    $('ocrDetails').hidden = true;
+    $('ocrDetails').open = false;
+    $('ocrText').textContent = '';
+  }
+
+  function plateLabel(p) {
+    const parts = [`Placa ${p.index}`];
+    if (p.grams) parts.push(`${P.formatNumber(p.grams, 2)} g`);
+    if (p.minutes) parts.push(P.formatDuration(p.minutes));
+    return parts.join(' · ');
+  }
+
+  function renderPlates() {
+    const list = $('platesList');
+    list.innerHTML = '';
+    if (plates.length < 2) { $('plates').hidden = true; return; }
+    const options = plates.map((p, i) => ({ key: String(i), label: plateLabel(p) }));
+    const sumG = plates.reduce((a, p) => a + (p.grams || 0), 0);
+    const sumM = plates.reduce((a, p) => a + (p.minutes || 0), 0);
+    options.push({ key: 'all', label: `Todas · ${P.formatNumber(sumG, 2)} g · ${P.formatDuration(sumM)}` });
+    for (const opt of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'plate-btn';
+      b.dataset.key = opt.key;
+      b.textContent = opt.label;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => selectPlate(opt.key));
+      list.appendChild(b);
+    }
+    $('plates').hidden = false;
+  }
+
+  function selectPlate(key) {
+    let grams;
+    let minutes;
+    if (key === 'all') {
+      grams = plates.reduce((a, p) => a + (p.grams || 0), 0);
+      minutes = plates.reduce((a, p) => a + (p.minutes || 0), 0);
+    } else {
+      const p = plates[Number(key)];
+      grams = p.grams; minutes = p.minutes;
+    }
+    $('grams').value = '';
+    $('duration').value = '';
+    fillPrint(grams, minutes);
+    for (const b of $('platesList').children) b.setAttribute('aria-pressed', b.dataset.key === key ? 'true' : 'false');
+    update();
+  }
+
+  function describeFound(grams, minutes) {
+    const parts = [];
+    if (grams) parts.push(`${P.formatNumber(grams, 2)} g`);
+    if (minutes) parts.push(P.formatDuration(minutes));
+    return parts.join(' e ');
+  }
+
+  async function loadFile(file) {
+    if (!file) return;
+    const token = ++loadToken;
+    const kind = F.kindOf(file);
+    clearPrintData();
+    showFile(file, kind);
+    update();
+
+    try {
+      if (kind === 'image') {
+        setStatus('busy', 'Preparando o leitor de imagens… (na primeira vez leva alguns segundos)');
+        const r = await O.readSlicerScreenshot(file, p => {
+          if (token !== loadToken) return;
+          setStatus('busy', p.stage === 'read' ? `Lendo o print (${p.label})… ${p.pct}%` : 'Carregando o leitor de imagens…');
+        });
+        if (token !== loadToken) return;
+        fillPrint(r.grams, r.minutes);
+        $('ocrText').textContent = r.text.trim() || '(nenhum texto encontrado)';
+        $('ocrDetails').hidden = false;
+        if (r.grams && r.minutes) {
+          setStatus('ok', `✓ Lido do print: ${describeFound(r.grams, r.minutes)}. Confira os valores abaixo (o custo do fatiador é ignorado).`);
+        } else if (r.grams || r.minutes) {
+          const missingField = r.grams ? 'duration' : 'grams';
+          setStatus('warn', `Encontrei só ${describeFound(r.grams, r.minutes)}. Digite ${r.grams ? 'o tempo' : 'o peso'} abaixo.`);
+          $(missingField).focus();
+        } else {
+          setStatus('error', 'Não consegui ler peso e tempo nesse print. Dica: recorte só o quadro de resumo (Win + Shift + S) ou envie o arquivo .gcode.3mf. Você também pode digitar abaixo.');
+        }
+      } else {
+        setStatus('busy', 'Lendo o arquivo…');
+        const r = await F.readSliceFile(file);
+        if (token !== loadToken) return;
+        plates = r.plates;
+        const first = plates[0];
+        fillPrint(first.grams, first.minutes);
+        renderPlates();
+        if (plates.length > 1) {
+          for (const b of $('platesList').children) b.setAttribute('aria-pressed', b.dataset.key === '0' ? 'true' : 'false');
+        }
+        const source = `${r.kind}${r.slicer ? ` (${r.slicer})` : ''}`;
+        const found = describeFound(first.grams, first.minutes);
+        let msg = `✓ Lido do ${source}: ${found}.`;
+        if (plates.length > 1) msg = `✓ Lido do ${source}: ${plates.length} placas. Mostrando a placa ${first.index} (${found}).`;
+        if (r.estimatedWeight) msg += ' O peso foi estimado pelos metros de filamento (PLA 1,75 mm).';
+        if (!first.grams || !first.minutes) {
+          setStatus('warn', `${msg} Faltou ${first.grams ? 'o tempo' : 'o peso'}: digite abaixo.`);
+        } else {
+          setStatus('ok', msg);
+        }
+      }
+    } catch (err) {
+      if (token !== loadToken) return;
+      const known = err instanceof F.SliceFileError || err instanceof O.OcrUnavailableError;
+      if (!known) console.error(err);
+      setStatus('error', `${known ? err.message : 'Algo deu errado ao ler esse arquivo.'} Você pode digitar peso e tempo abaixo.`);
+    }
+    update();
+  }
+
+  /* ---------- copiar ---------- */
+
+  function quoteText(q) {
+    const lines = [
+      'Orçamento de impressão 3D',
+      `Material: ${P.formatNumber(q.grams, 2)} g · Tempo: ${P.formatDuration(q.minutes)}`,
+      '',
+      `Filamento: ${P.money(q.material)}`,
+      `Energia: ${P.money(q.energy)}`,
+    ];
+    if (q.machine > 0) lines.push(`Desgaste da máquina: ${P.money(q.machine)}`);
+    if (q.failure > 0) lines.push(`Reserva para falhas: ${P.money(q.failure)}`);
+    if (q.extras > 0) lines.push(`Extras: ${P.money(q.extras)}`);
+    lines.push(`Custo total: ${P.money(q.cost)}`);
+    lines.push(`Lucro (${P.formatNumber(q.marginPct, 2)}%): ${P.money(q.profit)}`);
+    lines.push('');
+    lines.push(`Preço sugerido: ${P.money(q.price)}`);
+    if (q.quantity > 1) lines.push(`Por peça (${q.quantity} peças): ${P.money(q.unitPrice)}`);
+    return lines.join('\n');
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (__) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  /* ---------- eventos ---------- */
+
+  function init() {
+    for (const el of document.querySelectorAll('.fields small[id$="Hint"]')) HINTS[el.id.replace(/Hint$/, '')] = el.textContent;
+    loadSettings();
+
+    for (const id of ['grams', 'duration', 'quantity']) $(id).addEventListener('input', update);
+    for (const id of COST_FIELDS) $(id).addEventListener('input', () => { saveSettings(); update(); });
+
+    $('fileInput').addEventListener('change', e => loadFile(e.target.files[0]));
+
+    const drop = $('dropzone');
+    let dragDepth = 0;
+    drop.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; drop.classList.add('dragging'); });
+    drop.addEventListener('dragover', e => e.preventDefault());
+    drop.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; drop.classList.remove('dragging'); } });
+    drop.addEventListener('drop', e => {
+      e.preventDefault();
+      dragDepth = 0;
+      drop.classList.remove('dragging');
+      loadFile(e.dataTransfer.files[0]);
+    });
+    // soltar fora da área não deve abrir o arquivo no lugar da página
+    window.addEventListener('dragover', e => e.preventDefault());
+    window.addEventListener('drop', e => e.preventDefault());
+
+    document.addEventListener('paste', e => {
+      const items = [...(e.clipboardData ? e.clipboardData.items : [])];
+      const fileItem = items.find(i => i.kind === 'file');
+      if (!fileItem) return; // colar texto num campo continua normal
+      e.preventDefault();
+      loadFile(fileItem.getAsFile());
+    });
+
+    $('clearPrint').addEventListener('click', () => {
+      loadToken++;
+      clearPrintData();
+      resetDropzone();
+      $('quantity').value = '1';
+      setStatus('idle', 'A leitura automática preenche os campos abaixo.');
+      update();
+    });
+
+    $('resetDefaults').addEventListener('click', () => {
+      for (const key of COST_FIELDS) $(key).value = DEFAULTS[key];
+      saveSettings();
+      update();
+    });
+
+    $('copy').addEventListener('click', async () => {
+      if (!lastQuote) return;
+      const ok = await copyText(quoteText(lastQuote));
+      $('copy').textContent = ok ? 'Copiado ✓' : 'Não consegui copiar';
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => { $('copy').textContent = 'Copiar orçamento'; }, 2000);
+    });
+
+    update();
+  }
+
+  init();
+  window.Orca3DApp = { quoteText: () => (lastQuote ? quoteText(lastQuote) : '') };
+})();

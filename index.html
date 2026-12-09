@@ -3,30 +3,153 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Calculadora de Custos 3D</title>
+  <title>Orça3D · Calculadora de Custos 3D</title>
+  <meta name="description" content="Calcule o preço de venda de impressões 3D a partir do print do fatiador, do G-code ou do arquivo .gcode.3mf." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23123d35'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%23ccefe3'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <main class="shell">
-  <header class="topbar"><div class="brand"><span class="brand-mark">✦</span><span>Orça<span class="accent">3D</span></span></div><span class="top-note">precificação simples para quem imprime</span></header>
-    <section class="hero"><div><p class="eyebrow">PRECIFICAÇÃO DE IMPRESSÕES</p><h1>Calculadora de<br><em>Custos 3D</em></h1><p class="sub">Envie as informações da sua impressão, ajuste seus custos e descubra o preço de venda em segundos.</p></div><div class="hero-orb">R$<strong>3D</strong></div></section>
-    <section class="workspace">
-      <div class="card upload-card">
-        <div class="section-title"><span class="step">01</span><div><h2>Dados do fatiador</h2><p>Cole ou solte aqui o print com o resumo da impressão.</p></div></div>
-        <label class="dropzone" id="dropzone"><input id="imageInput" type="file" accept="image/*"/><div class="upload-icon">↑</div><strong>Arraste a imagem ou clique para escolher</strong><span>Também funciona com Ctrl + V (colar imagem)</span><img id="preview" alt="Prévia do print"/></label>
-        <div class="ocr-status" id="ocrStatus">A leitura automática preencherá os campos abaixo.</div>
-        <div class="fields two"><label>Material usado (g)<input id="grams" type="number" step="0.1" placeholder="ex.: 42.5" /></label><label>Tempo de impressão<input id="duration" type="text" placeholder="ex.: 2h 35m" /></label></div>
-      </div>
-      <div class="card settings-card">
-        <div class="section-title"><span class="step">02</span><div><h2>Seus custos</h2><p>Os padrões já vêm preenchidos, mas são editáveis.</p></div></div>
-        <div class="fields"><label>Preço do filamento (R$/kg)<input id="filament" type="number" value="100" step="0.01" /></label><label>Tarifa de energia (R$/kWh)<input id="kwh" type="number" value="0.95" step="0.01" /><small>Referência inicial: Espírito Santo · EDP</small></label><label>Consumo médio da Bambu Lab A1 (W)<input id="watts" type="number" value="100" /><small>Média estimada durante a impressão</small></label><label>Margem de lucro (%)<input id="margin" type="number" value="500" step="1" /><small>500% é uma referência comum para cobrir tempo e operação</small></label></div>
-        <button id="calculate" class="primary">Calcular orçamento <span>→</span></button>
-      </div>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span>Orça<span class="accent">3D</span></span></div>
+      <span class="top-note">precificação simples para quem imprime</span>
+    </header>
+
+    <section class="hero">
+      <p class="eyebrow">PRECIFICAÇÃO DE IMPRESSÕES</p>
+      <h1>Calculadora de <em>Custos 3D</em></h1>
+      <p class="sub">Envie o print do resumo do fatiador ou o arquivo fatiado, ajuste seus custos e veja o preço de venda na hora.</p>
     </section>
-    <section id="result" class="result card hidden"><div class="result-head"><div><p class="eyebrow">03 · SEU ORÇAMENTO</p><h2>Preço sugerido</h2></div><button id="copy" class="ghost">Copiar orçamento</button></div><div class="price" id="salePrice">R$ 0,00</div><div class="breakdown"><div><span>Filamento</span><strong id="materialCost">R$ 0,00</strong></div><div><span>Energia</span><strong id="energyCost">R$ 0,00</strong></div><div><span>Custo base</span><strong id="baseCost">R$ 0,00</strong></div><div><span>Lucro aplicado</span><strong id="profitCost">R$ 0,00</strong></div></div><p class="formula" id="formula"></p></section>
-    <footer>Orça3D · Calculadora de Custos 3D</footer>
-  </main><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script><script src="app.js"></script>
-</body></html>
+
+    <div class="layout">
+      <div class="inputs">
+        <section class="card" aria-labelledby="t-print">
+          <div class="section-title"><span class="step">01</span><div><h2 id="t-print">Dados da impressão</h2><p>Print do resumo, <b>.gcode</b> ou <b>.gcode.3mf</b>. Se preferir, digite os valores.</p></div></div>
+
+          <label class="dropzone" id="dropzone">
+            <input id="fileInput" class="sr-only" type="file" accept="image/*,.gcode,.gco,.g,.3mf,.bgcode,.stl" />
+            <span class="drop-empty" id="dropEmpty">
+              <span class="upload-icon" aria-hidden="true">↑</span>
+              <strong>Arraste aqui ou clique para escolher</strong>
+              <span>Print (também com Ctrl + V), .gcode ou .gcode.3mf</span>
+            </span>
+            <span class="drop-filled" id="dropFilled" hidden>
+              <img id="preview" alt="Prévia do print enviado" hidden />
+              <span class="file-chip" id="fileChip" hidden><span class="file-ext" id="fileExt">G</span><span id="fileName"></span></span>
+              <span class="drop-again">Clique ou arraste outro arquivo para trocar</span>
+            </span>
+          </label>
+
+          <div class="status" id="status" role="status" aria-live="polite" data-tone="idle">A leitura automática preenche os campos abaixo.</div>
+
+          <div class="plates" id="plates" hidden>
+            <span class="plates-label">Esse arquivo tem mais de uma placa. Qual orçar?</span>
+            <div class="plates-list" id="platesList"></div>
+          </div>
+
+          <details class="ocr-text" id="ocrDetails" hidden>
+            <summary>Ver o texto lido do print</summary>
+            <pre id="ocrText"></pre>
+          </details>
+
+          <div class="fields three">
+            <label>Material usado (g)
+              <input id="grams" type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 42,5" />
+              <small id="gramsHint">Peso total de filamento</small>
+            </label>
+            <label>Tempo de impressão
+              <input id="duration" type="text" autocomplete="off" placeholder="ex.: 2h 35m" />
+              <small id="durationHint">Aceita 2h 35m, 45m ou 1:30</small>
+            </label>
+            <label>Peças na impressão
+              <input id="quantity" type="text" inputmode="numeric" autocomplete="off" value="1" />
+              <small id="quantityHint">Divide o preço por peça</small>
+            </label>
+          </div>
+          <button type="button" class="link" id="clearPrint">Limpar dados da impressão</button>
+        </section>
+
+        <section class="card" aria-labelledby="t-costs">
+          <div class="section-title"><span class="step">02</span><div><h2 id="t-costs">Seus custos</h2><p>Ficam salvos neste navegador para a próxima vez.</p></div></div>
+          <div class="fields two">
+            <label>Preço do filamento (R$/kg)
+              <input id="filament" type="text" inputmode="decimal" autocomplete="off" />
+              <small id="filamentHint">Quanto você paga no rolo de 1 kg</small>
+            </label>
+            <label>Tarifa de energia (R$/kWh)
+              <input id="kwh" type="text" inputmode="decimal" autocomplete="off" />
+              <small id="kwhHint">Referência: Espírito Santo · EDP</small>
+            </label>
+            <label>Consumo da impressora (W)
+              <input id="watts" type="text" inputmode="decimal" autocomplete="off" />
+              <small id="wattsHint">Bambu Lab A1: cerca de 100 W em média</small>
+            </label>
+            <label>Margem de lucro (%)
+              <input id="margin" type="text" inputmode="decimal" autocomplete="off" />
+              <small id="marginHint">Aplicada sobre o custo total</small>
+            </label>
+          </div>
+
+          <details class="advanced" id="advanced">
+            <summary>Custos opcionais <span>desgaste, falhas e extras</span></summary>
+            <div class="fields two">
+              <label>Desgaste da máquina (R$/h)
+                <input id="machine" type="text" inputmode="decimal" autocomplete="off" />
+                <small id="machineHint">Ex.: impressora de R$ 3.000 que dura 3.000 h = R$ 1/h</small>
+              </label>
+              <label>Reserva para falhas (%)
+                <input id="failure" type="text" inputmode="decimal" autocomplete="off" />
+                <small id="failureHint">Cobre impressões perdidas. 10% é comum</small>
+              </label>
+              <label>Extras por pedido (R$)
+                <input id="extras" type="text" inputmode="decimal" autocomplete="off" />
+                <small id="extrasHint">Embalagem, acabamento, ímãs, tinta…</small>
+              </label>
+            </div>
+          </details>
+          <button type="button" class="link" id="resetDefaults">Restaurar valores padrão</button>
+        </section>
+      </div>
+
+      <aside class="result-col">
+        <section class="card result" id="result" aria-labelledby="t-result">
+          <p class="eyebrow">03 · SEU ORÇAMENTO</p>
+          <h2 id="t-result">Preço sugerido</h2>
+
+          <div class="empty" id="resultEmpty">
+            <div class="price muted">R$ --</div>
+            <p id="emptyMsg">Envie o print ou preencha o peso e o tempo para ver o preço.</p>
+          </div>
+
+          <div id="resultBody" hidden aria-live="polite">
+            <div class="price" id="salePrice">R$ 0,00</div>
+            <p class="unit" id="unitPrice" hidden></p>
+            <p class="job" id="jobSummary"></p>
+            <dl class="breakdown">
+              <div><dt>Filamento</dt><dd id="materialCost"></dd></div>
+              <div><dt>Energia</dt><dd id="energyCost"></dd></div>
+              <div id="machineRow" hidden><dt>Desgaste da máquina</dt><dd id="machineCost"></dd></div>
+              <div id="failureRow" hidden><dt>Reserva para falhas</dt><dd id="failureCost"></dd></div>
+              <div id="extrasRow" hidden><dt>Extras</dt><dd id="extrasCost"></dd></div>
+              <div class="total"><dt>Custo total</dt><dd id="totalCost"></dd></div>
+              <div class="profit"><dt id="profitLabel">Lucro</dt><dd id="profitCost"></dd></div>
+            </dl>
+            <p class="formula" id="formula"></p>
+            <button type="button" class="ghost" id="copy">Copiar orçamento</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer>Orça3D · Calculadora de Custos 3D · tudo é calculado no seu navegador, nenhum arquivo é enviado para a internet</footer>
+  </main>
+
+  <script src="js/parsers.js"></script>
+  <script src="js/files.js"></script>
+  <script src="js/ocr.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

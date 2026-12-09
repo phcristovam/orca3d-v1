@@ -1,0 +1,15 @@
+# sistema e editores
+Thumbs.db
+.DS_Store
+desktop.ini
+.vscode/
+.idea/
+
+# ferramentas locais de IA / análise
+.claude/
+graphify-out/
+
+# logs e dependências
+*.log
+server.*.txt
+node_modules/
