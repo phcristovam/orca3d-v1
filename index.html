@@ -127,6 +127,7 @@
 
           <div id="resultBody" hidden aria-live="polite">
             <div class="price" id="salePrice">R$ 0,00</div>
+            <p class="pix" id="pixLine" hidden>No Pix: <strong id="pixPrice"></strong> <span id="pixNote"></span></p>
             <p class="unit" id="unitPrice" hidden></p>
             <p class="job" id="jobSummary"></p>
             <dl class="breakdown">
@@ -139,11 +140,53 @@
               <div class="profit"><dt id="profitLabel">Lucro</dt><dd id="profitCost"></dd></div>
             </dl>
             <p class="formula" id="formula"></p>
+            <button type="button" class="emit" id="emitPdf">Emitir orçamento em PDF</button>
             <button type="button" class="ghost" id="copy">Copiar orçamento</button>
+            <p class="emit-note">O PDF mostra ao cliente só o preço e o desconto no Pix. Custos e lucro não aparecem.</p>
           </div>
         </section>
       </aside>
     </div>
+
+    <dialog class="quote-dialog" id="quoteDialog" aria-labelledby="t-dialog">
+      <form method="dialog" id="quoteForm">
+        <p class="eyebrow">ORÇAMENTO Nº <span id="dlgNumber">0001</span></p>
+        <h2 id="t-dialog">Emitir orçamento em PDF</h2>
+        <div class="fields">
+          <label>Nome do cliente
+            <input id="qClient" type="text" autocomplete="off" placeholder="ex.: Maria Souza" />
+          </label>
+          <label>Descrição da peça
+            <input id="qDescription" type="text" autocomplete="off" placeholder="ex.: Dragão articulado em PLA preto" />
+          </label>
+          <div class="fields two">
+            <label>Desconto no Pix (%)
+              <input id="qPix" type="text" inputmode="decimal" autocomplete="off" />
+            </label>
+            <label>Validade (dias)
+              <input id="qValid" type="text" inputmode="numeric" autocomplete="off" />
+            </label>
+          </div>
+        </div>
+        <details class="advanced" id="qBusinessBox">
+          <summary>Seus dados no PDF <span>nome do negócio e contato</span></summary>
+          <div class="fields">
+            <label>Nome do seu negócio
+              <input id="qBusiness" type="text" autocomplete="organization" placeholder="ex.: Layer Studio" />
+            </label>
+            <label>Contato
+              <input id="qContact" type="text" autocomplete="off" placeholder="ex.: WhatsApp (27) 99999-9999 · @seuinstagram" />
+            </label>
+          </div>
+        </details>
+        <div class="dlg-summary" id="dlgSummary"></div>
+        <p class="dlg-error" id="dlgError" role="alert" hidden></p>
+        <div class="dlg-actions">
+          <button type="button" class="link" id="dlgCancel">Cancelar</button>
+          <button type="submit" class="emit" id="dlgGenerate">Gerar PDF</button>
+        </div>
+      </form>
+    </dialog>
 
     <footer>Orça3D · Calculadora de Custos 3D · tudo é calculado no seu navegador, nenhum arquivo é enviado para a internet</footer>
   </main>
@@ -151,6 +194,7 @@
   <script src="js/parsers.js"></script>
   <script src="js/files.js"></script>
   <script src="js/ocr.js"></script>
+  <script src="js/pdf.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

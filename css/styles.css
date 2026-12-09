@@ -192,12 +192,48 @@ body {
 .breakdown .total dt, .breakdown .profit dt { color: var(--white); }
 .breakdown .profit dd { color: var(--mint); }
 .formula { color: #a8beb8; font-size: 12px; line-height: 1.5; margin: 16px 0 0; }
-.ghost {
-  margin-top: 18px; width: 100%; padding: 13px; cursor: pointer;
-  font: 600 14px 'DM Sans', sans-serif; color: var(--deep);
+.pix { margin: 0 0 10px; font-size: 15px; color: var(--white); }
+.pix strong { color: var(--mint); font-size: 17px; }
+.pix span { color: #a8beb8; font-size: 13px; }
+
+.emit {
+  margin-top: 18px; width: 100%; padding: 14px; cursor: pointer;
+  font: 700 15px 'DM Sans', sans-serif; color: var(--deep);
   background: var(--mint); border: 0; border-radius: 11px;
 }
-.ghost:hover { background: #b9e8d8; }
+.emit:hover { background: #b9e8d8; }
+.emit:disabled { opacity: .6; cursor: progress; }
+.ghost {
+  margin-top: 10px; width: 100%; padding: 12px; cursor: pointer;
+  font: 600 14px 'DM Sans', sans-serif; color: #b8ddd2;
+  background: transparent; border: 1px solid #4c756b; border-radius: 11px;
+}
+.ghost:hover { border-color: #a7dfcf; color: var(--white); }
+.emit-note { margin: 12px 0 0; font-size: 11.5px; line-height: 1.5; color: #8fb0a7; }
+
+/* ---------- janela do orçamento ---------- */
+.quote-dialog {
+  width: min(520px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto;
+  padding: 28px; border: 0; border-radius: var(--radius); color: var(--ink);
+  background: var(--white); box-shadow: 0 30px 80px #0b2a2440;
+}
+.quote-dialog::backdrop { background: #0f2a2480; backdrop-filter: blur(3px); }
+.quote-dialog h2 { font: 600 24px 'Space Grotesk', sans-serif; margin: 0 0 18px; letter-spacing: -.5px; }
+.quote-dialog .fields { margin-top: 0; }
+.quote-dialog .fields .fields { margin-top: 0; }
+.quote-dialog .advanced { margin-top: 16px; }
+.quote-dialog .advanced .fields { margin-top: 14px; }
+.dlg-summary {
+  margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--deep); color: #a8beb8;
+  font-size: 13px; line-height: 1.6;
+}
+.dlg-summary strong { color: var(--white); }
+.dlg-summary .dlg-pix { color: var(--mint); font-size: 16px; }
+.dlg-error { margin: 12px 0 0; color: var(--error); font-size: 13px; }
+.dlg-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; }
+.dlg-actions .link { margin: 0; }
+.dlg-actions .emit { margin: 0; width: auto; padding: 13px 26px; background: var(--deep); color: var(--white); }
+.dlg-actions .emit:hover { background: #1b5247; }
 
 footer { text-align: center; color: #9aa8a3; font-size: 12px; margin-top: 34px; line-height: 1.5; }
 

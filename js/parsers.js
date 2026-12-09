@@ -333,6 +333,8 @@
    * custo de produção = filamento + energia + desgaste da máquina
    * custo total       = produção + reserva para falhas (% da produção) + extras fixos
    * preço sugerido    = custo total + margem (% do custo total)
+   * total             = preço por peça arredondado em centavos × quantidade
+   * total no Pix      = total − desconto do Pix (%), arredondado em centavos
    */
   function calcQuote(input) {
     const n = v => (Number.isFinite(v) && v > 0 ? v : 0);
@@ -350,7 +352,15 @@
     const cost = production + failure + extras;
     const profit = cost * n(input.marginPct) / 100;
     const price = cost + profit;
-    return { grams, minutes, quantity, material, energy, machine, failure, extras, cost, profit, price, unitPrice: price / quantity };
+    const cents = v => Math.round((v + Number.EPSILON) * 100) / 100;
+    const unitPrice = cents(price / quantity);
+    const total = cents(unitPrice * quantity);
+    const pixPct = Math.min(100, n(input.pixPct));
+    const pixTotal = cents(total * (1 - pixPct / 100));
+    return {
+      grams, minutes, quantity, material, energy, machine, failure, extras, cost, profit, price,
+      unitPrice, total, pixPct, pixTotal, pixSavings: cents(total - pixTotal),
+    };
   }
 
   function money(value) {

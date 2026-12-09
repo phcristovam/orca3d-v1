@@ -165,6 +165,51 @@ function check(name, ok, detail = '') {
   const reset = await page.evaluate(() => ['filament', 'kwh', 'watts', 'margin', 'machine'].map(id => document.getElementById(id).value).join('|'));
   check('restaurar padrões', reset === '100|0,95|100|500|0', reset);
 
+  // orçamento em PDF (o print do MakerWorld: 49 g, 3,5 h -> R$ 31,40; Pix 5% -> R$ 29,83)
+  await type('grams', '49');
+  s = await type('duration', '3h 30m');
+  const pixLine = await page.evaluate(() => document.getElementById('pixLine').hidden ? null : document.getElementById('pixLine').textContent.replace(/\u00a0/g, ' '));
+  check('resultado mostra o preço no Pix com 5%', s.price === 'R$ 31,40' && /R\$ 29,83/.test(pixLine || '') && /5% de desconto/.test(pixLine || ''), pixLine);
+  await page.click('#emitPdf');
+  const dlgOpen = await page.evaluate(() => document.getElementById('quoteDialog').open);
+  const dlgPix = await page.inputValue('#qPix');
+  check('botão abre a janela do orçamento com Pix 5%', dlgOpen && dlgPix === '5', `aberta=${dlgOpen} pix=${dlgPix}`);
+  await page.fill('#qClient', 'Maria Souza');
+  await page.fill('#qDescription', 'Dragão articulado em PLA preto');
+  await page.fill('#qBusiness', 'Layer Studio');
+  await page.fill('#qContact', 'WhatsApp (27) 99999-9999 · @layerstudio');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'dialogo.png') });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#dlgGenerate')]);
+  const pdfName = download.suggestedFilename();
+  const outDir = SHOTS || require('os').tmpdir();
+  await download.saveAs(path.join(outDir, pdfName));
+  const pdfBytes = fs.readFileSync(path.join(outDir, pdfName));
+  check('gera o PDF com nome numerado', pdfName === 'Orcamento-0001-Maria-Souza.pdf' && pdfBytes.slice(0, 5).toString() === '%PDF-', `${pdfName} · ${pdfBytes.length} bytes`);
+  const closed = await page.evaluate(() => !document.getElementById('quoteDialog').open);
+  check('janela fecha depois de gerar', closed);
+  await page.click('#emitPdf');
+  const next = await page.textContent('#dlgNumber');
+  const kept = await page.inputValue('#qBusiness');
+  check('próximo orçamento é o 0002 e lembra o nome do negócio', next === '0002' && kept === 'Layer Studio', `${next} · ${kept}`);
+  await page.fill('#qPix', '10');
+  const sum10 = (await page.textContent('#dlgSummary')).replace(/\u00a0/g, ' ');
+  check('mudar o desconto atualiza o resumo', /R\$ 28,26/.test(sum10), sum10);
+  await page.fill('#qPix', '5');
+  await page.click('#dlgCancel');
+
+  // segundo PDF: 3 peças, descrição longa, sem nome do negócio
+  await type('quantity', '3');
+  await page.click('#emitPdf');
+  await page.evaluate(() => { document.getElementById('qBusinessBox').open = true; });
+  await page.fill('#qClient', 'João Pedro de Oliveira Gonçalves');
+  await page.fill('#qDescription', 'Kit de 3 vasos geométricos com acabamento fosco, PLA branco, tamanho médio (12 cm de altura)');
+  await page.fill('#qBusiness', '');
+  await page.fill('#qContact', '');
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#dlgGenerate')]);
+  await dl2.saveAs(path.join(outDir, dl2.suggestedFilename()));
+  check('segundo PDF numerado 0002', dl2.suggestedFilename() === 'Orcamento-0002-Joao-Pedro-de-Oliveira-Goncalves.pdf', dl2.suggestedFilename());
+  await type('quantity', '1');
+
   // celular
   await page.setViewportSize({ width: 390, height: 844 });
   await upload('print-bambu-ptbr-escuro.png');

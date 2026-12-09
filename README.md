@@ -18,7 +18,12 @@ Tudo roda no navegador: nenhum arquivo é enviado para servidor nenhum.
      (Bambu Studio / Orca). É o jeito mais preciso. Se o 3MF tiver várias placas, dá para escolher uma ou somar todas.
    - **Digitando**: peso em gramas e tempo (`2h 35m`, `45m`, `1:30` ou só `2` para 2 horas).
 3. Ajuste seus custos. Eles ficam salvos no navegador.
-4. Clique em **Copiar orçamento** para levar o detalhamento para o WhatsApp ou e-mail.
+4. Clique em **Emitir orçamento em PDF**, preencha o nome do cliente e a descrição da peça e clique em
+   **Gerar PDF**. O arquivo (`Orcamento-0001-Nome-do-Cliente.pdf`) vai para a pasta de Downloads.
+   - O PDF é para o cliente: mostra preço, quantidade, validade e o **valor no Pix com 5% de desconto**
+     (percentual editável na janela). Custos internos e lucro **não** aparecem.
+   - A numeração é sequencial e fica salva no navegador, assim como o nome do seu negócio e o contato.
+5. Ou clique em **Copiar orçamento** para levar o detalhamento completo (com custos) para onde quiser.
 
 ## Como o preço é calculado
 
@@ -30,7 +35,9 @@ produção   = filamento + energia + desgaste
 falhas     = produção × % de reserva                (opcional)
 custo total = produção + falhas + extras por pedido (opcional)
 preço      = custo total + margem de lucro (% sobre o custo total)
-por peça   = preço ÷ quantidade de peças
+por peça   = preço ÷ quantidade de peças (arredondado em centavos)
+total      = preço por peça × quantidade
+no Pix     = total − 5% (desconto configurável)
 ```
 
 Padrões: filamento R$ 100/kg, energia R$ 0,95/kWh (EDP-ES), impressora 100 W (Bambu Lab A1) e margem de 500%.
@@ -44,7 +51,9 @@ Padrões: filamento R$ 100/kg, energia R$ 0,95/kWh (EDP-ES), impressora 100 W (B
 | `js/parsers.js` | Funções puras: números, tempos, G-code, 3MF, texto do print e cálculo |
 | `js/files.js` | Abre `.gcode` e `.gcode.3mf` (ZIP) no navegador |
 | `js/ocr.js` | Lê o print com Tesseract.js (baixado só na primeira imagem) |
-| `js/app.js` | Interface: campos, cálculo ao vivo, custos salvos, copiar |
+| `js/pdf.js` | Monta o PDF do orçamento para o cliente |
+| `js/vendor/jspdf.umd.min.js` | Biblioteca jsPDF 2.5.2 (MIT), local para funcionar sem internet |
+| `js/app.js` | Interface: campos, cálculo ao vivo, custos salvos, copiar, emitir PDF |
 | `serve.ps1` / `iniciar-calculadora.bat` | Servidor local do Windows, sem instalar nada |
 | `tests/` | Testes e arquivos de exemplo |
 

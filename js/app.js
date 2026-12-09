@@ -10,6 +10,8 @@
   const $ = id => document.getElementById(id);
 
   const STORE_KEY = 'orca3d.custos.v1';
+  const QUOTE_KEY = 'orca3d.orcamento.v1';
+  const QUOTE_DEFAULTS = { pix: '5', valid: '7', business: '', contact: '', lastNumber: 0 };
   const DEFAULTS = { filament: '100', kwh: '0,95', watts: '100', margin: '500', machine: '0', failure: '0', extras: '0' };
   const COST_FIELDS = Object.keys(DEFAULTS);
   const OPTIONAL = ['machine', 'failure', 'extras'];
@@ -19,6 +21,7 @@
   let plates = [];
   let lastQuote = null;
   let copyTimer = null;
+  let emitTimer = null;
 
   /* ---------- custos salvos ---------- */
 
@@ -33,6 +36,26 @@
     const data = {};
     for (const key of COST_FIELDS) data[key] = $(key).value;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (_) { /* modo anônimo etc. */ }
+  }
+
+  function loadQuoteSettings() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(QUOTE_KEY)) || {}; } catch (_) { saved = {}; }
+    return { ...QUOTE_DEFAULTS, ...saved };
+  }
+
+  function saveQuoteSettings(patchData) {
+    const data = { ...loadQuoteSettings(), ...patchData };
+    try { localStorage.setItem(QUOTE_KEY, JSON.stringify(data)); } catch (_) { /* modo anônimo etc. */ }
+    return data;
+  }
+
+  /** Desconto do Pix em uso: o da janela (se aberta) ou o salvo. */
+  function currentPixPct() {
+    const dlg = $('quoteDialog');
+    const raw = dlg.open ? $('qPix').value : loadQuoteSettings().pix;
+    const v = P.parseNumber(raw);
+    return Number.isFinite(v) && v >= 0 && v < 100 ? v : 0;
   }
 
   /* ---------- status e campos ---------- */
@@ -156,6 +179,7 @@
       grams, minutes, quantity,
       filamentPrice: cost.filament, kwhPrice: cost.kwh, watts: cost.watts,
       machinePerHour: cost.machine, failurePct: cost.failure, extras: cost.extras, marginPct: cost.margin,
+      pixPct: currentPixPct(),
     });
     q.marginPct = cost.margin;
     lastQuote = q;
@@ -165,7 +189,10 @@
   function render(q) {
     $('resultEmpty').hidden = true;
     $('resultBody').hidden = false;
-    $('salePrice').textContent = P.money(q.price);
+    $('salePrice').textContent = P.money(q.total);
+    $('pixLine').hidden = !(q.pixPct > 0);
+    $('pixPrice').textContent = P.money(q.pixTotal);
+    $('pixNote').textContent = `(${P.formatNumber(q.pixPct, 2)}% de desconto)`;
     $('unitPrice').hidden = q.quantity <= 1;
     $('unitPrice').textContent = `${P.money(q.unitPrice)} por peça (${q.quantity} peças)`;
     $('jobSummary').textContent = `${P.formatNumber(q.grams, 2)} g de filamento · ${P.formatDuration(q.minutes)} de impressão`;
@@ -180,7 +207,8 @@
     $('totalCost').textContent = P.money(q.cost);
     $('profitLabel').textContent = `Lucro (margem de ${P.formatNumber(q.marginPct, 2)}%)`;
     $('profitCost').textContent = P.money(q.profit);
-    $('formula').textContent = `Custo total de ${P.money(q.cost)} + ${P.formatNumber(q.marginPct, 2)}% de margem = ${P.money(q.price)}.`;
+    $('formula').textContent = `Custo total de ${P.money(q.cost)} + ${P.formatNumber(q.marginPct, 2)}% de margem = ${P.money(q.total)}.`;
+    if ($('quoteDialog').open) renderDialogSummary();
   }
 
   /* ---------- arquivo / print ---------- */
@@ -361,8 +389,9 @@
     lines.push(`Custo total: ${P.money(q.cost)}`);
     lines.push(`Lucro (${P.formatNumber(q.marginPct, 2)}%): ${P.money(q.profit)}`);
     lines.push('');
-    lines.push(`Preço sugerido: ${P.money(q.price)}`);
+    lines.push(`Preço sugerido: ${P.money(q.total)}`);
     if (q.quantity > 1) lines.push(`Por peça (${q.quantity} peças): ${P.money(q.unitPrice)}`);
+    if (q.pixPct > 0) lines.push(`No Pix (${P.formatNumber(q.pixPct, 2)}% de desconto): ${P.money(q.pixTotal)}`);
     return lines.join('\n');
   }
 
@@ -382,6 +411,87 @@
       try { ok = document.execCommand('copy'); } catch (__) { ok = false; }
       ta.remove();
       return ok;
+    }
+  }
+
+  /* ---------- orçamento em PDF ---------- */
+
+  function renderDialogSummary() {
+    const q = lastQuote;
+    const box = $('dlgSummary');
+    if (!q) { box.textContent = ''; return; }
+    const qty = q.quantity > 1 ? ` · ${q.quantity} peças de ${P.money(q.unitPrice)}` : '';
+    box.innerHTML = '';
+    const l1 = document.createElement('div');
+    l1.innerHTML = 'Valor total: <strong></strong>';
+    l1.querySelector('strong').textContent = `${P.money(q.total)}${qty}`;
+    box.appendChild(l1);
+    const l2 = document.createElement('div');
+    if (q.pixPct > 0) {
+      l2.innerHTML = 'No Pix: <strong class="dlg-pix"></strong>';
+      l2.querySelector('strong').textContent = `${P.money(q.pixTotal)} (economia de ${P.money(q.pixSavings)})`;
+    } else {
+      l2.textContent = 'Sem desconto no Pix.';
+    }
+    box.appendChild(l2);
+  }
+
+  function openQuoteDialog() {
+    if (!lastQuote) return;
+    const s = loadQuoteSettings();
+    $('qPix').value = s.pix;
+    $('qValid').value = s.valid;
+    $('qBusiness').value = s.business;
+    $('qContact').value = s.contact;
+    $('dlgNumber').textContent = String(Number(s.lastNumber || 0) + 1).padStart(4, '0');
+    $('dlgError').hidden = true;
+    $('qBusinessBox').open = !s.business;
+    $('quoteDialog').showModal();
+    update();
+    $('qClient').focus();
+  }
+
+  async function generatePdf() {
+    const pix = P.parseNumber($('qPix').value || '0');
+    const valid = P.parseNumber($('qValid').value || '7');
+    const err = $('dlgError');
+    if (!Number.isFinite(pix) || pix < 0 || pix >= 100) { err.textContent = 'O desconto do Pix precisa ser um número entre 0 e 99.'; err.hidden = false; $('qPix').focus(); return; }
+    if (!(valid >= 1) || Math.round(valid) !== valid) { err.textContent = 'A validade precisa ser um número inteiro de dias, ex.: 7.'; err.hidden = false; $('qValid').focus(); return; }
+    update();
+    if (!lastQuote) { err.textContent = 'Preencha peso e tempo da impressão antes de emitir.'; err.hidden = false; return; }
+
+    const settings = saveQuoteSettings({ pix: $('qPix').value.trim() || '0', valid: String(valid), business: $('qBusiness').value.trim(), contact: $('qContact').value.trim() });
+    const number = Number(settings.lastNumber || 0) + 1;
+    const btn = $('dlgGenerate');
+    btn.disabled = true;
+    btn.textContent = 'Gerando…';
+    try {
+      const name = await window.Orca3DPdf.createQuotePdf({
+        number,
+        issuedAt: new Date(),
+        validDays: valid,
+        client: $('qClient').value.trim(),
+        description: $('qDescription').value.trim() || 'Impressão 3D',
+        business: settings.business,
+        contact: settings.contact,
+        quote: lastQuote,
+      });
+      saveQuoteSettings({ lastNumber: number });
+      $('quoteDialog').close();
+      $('qClient').value = '';
+      $('qDescription').value = '';
+      $('emitPdf').textContent = `PDF ${String(number).padStart(4, '0')} gerado ✓`;
+      $('emitPdf').dataset.lastFile = name;
+      clearTimeout(emitTimer);
+      emitTimer = setTimeout(() => { $('emitPdf').textContent = 'Emitir orçamento em PDF'; }, 3500);
+    } catch (e) {
+      console.error(e);
+      err.textContent = `Não consegui gerar o PDF: ${e.message || e}`;
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Gerar PDF';
+      update();
     }
   }
 
@@ -433,6 +543,12 @@
       saveSettings();
       update();
     });
+
+    $('emitPdf').addEventListener('click', openQuoteDialog);
+    $('dlgCancel').addEventListener('click', () => $('quoteDialog').close());
+    $('quoteDialog').addEventListener('close', update);
+    $('qPix').addEventListener('input', update);
+    $('quoteForm').addEventListener('submit', e => { e.preventDefault(); generatePdf(); });
 
     $('copy').addEventListener('click', async () => {
       if (!lastQuote) return;

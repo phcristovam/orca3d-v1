@@ -217,6 +217,18 @@ test('calcQuote com custos opcionais e quantidade', () => {
   near(q.failure, 1.22); near(q.cost, 18.42); near(q.price, 36.84); near(q.unitPrice, 9.21);
 });
 
+test('calcQuote: total em centavos e desconto do Pix', () => {
+  const q = P.calcQuote({ grams: 49, minutes: 210, filamentPrice: 100, kwhPrice: 0.95, watts: 100, marginPct: 500, pixPct: 5 });
+  assert.equal(q.total, 31.4);       // mesmo valor da tela
+  assert.equal(q.pixTotal, 29.83);   // 31,40 - 5%
+  assert.equal(q.pixSavings, 1.57);
+  // várias peças: total = preço por peça arredondado × quantidade (sem centavo perdido)
+  const many = P.calcQuote({ grams: 10, minutes: 60, filamentPrice: 100, kwhPrice: 1, watts: 100, marginPct: 233, quantity: 3, pixPct: 5 });
+  assert.equal(many.total, Math.round(many.unitPrice * 3 * 100) / 100);
+  // sem desconto
+  assert.equal(P.calcQuote({ grams: 49, minutes: 210, filamentPrice: 100, kwhPrice: 0.95, watts: 100, marginPct: 500 }).pixTotal, 31.4);
+});
+
 test('calcQuote ignora valores negativos ou vazios', () => {
   const q = P.calcQuote({ grams: -5, minutes: NaN, filamentPrice: 100, kwhPrice: 1, watts: 100, marginPct: 100 });
   assert.equal(q.price, 0);
