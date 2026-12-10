@@ -5,7 +5,7 @@
  * - Fontes e leitor de imagens (Tesseract, de CDN): usa a cópia e atualiza por trás.
  * Ao mudar arquivos do app, aumente VERSION para limpar o cache antigo.
  */
-const VERSION = 'orca3d-v4';
+const VERSION = 'orca3d-v5';
 const SHELL = [
   '/',
   '/css/styles.css',

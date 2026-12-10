@@ -9,9 +9,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "icons")
 os.makedirs(OUT, exist_ok=True)
 
-DEEP = (18, 61, 53)
-MINT = (204, 239, 227)
-CORAL = (224, 123, 84)
+FOAM = (242, 244, 241)   # Branco Espuma #F2F4F1 (fundo, 60%)
+ABYSS = (11, 74, 69)     # Verde Abissal #0B4A45 (estrela, 30%)
+RED = (217, 45, 36)      # Vermelho Salva-vidas #D92D24 (3D, 10%)
 FONT = "C:/Windows/Fonts/segoeuib.ttf"
 
 
@@ -32,13 +32,13 @@ def icon(size, safe=1.0, rounded=False):
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     if rounded:
-        d.rounded_rectangle((0, 0, S - 1, S - 1), radius=230, fill=DEEP)
+        d.rounded_rectangle((0, 0, S - 1, S - 1), radius=230, fill=FOAM)
     else:
-        d.rectangle((0, 0, S, S), fill=DEEP)
+        d.rectangle((0, 0, S, S), fill=FOAM)
     k = safe
-    star(d, S / 2, S / 2 - 95 * k, 270 * k, 0.30, MINT)
+    star(d, S / 2, S / 2 - 95 * k, 270 * k, 0.30, ABYSS)
     font = ImageFont.truetype(FONT, round(250 * k))
-    d.text((S / 2, S / 2 + 290 * k), "3D", font=font, fill=CORAL, anchor="mm")
+    d.text((S / 2, S / 2 + 290 * k), "3D", font=font, fill=RED, anchor="mm")
     return img.resize((size, size), Image.Resampling.LANCZOS)
 
 

@@ -8,15 +8,16 @@
   const P = window.Orca3D;
   const JSPDF_URL = 'js/vendor/jspdf.umd.min.js';
 
+  // paleta: Branco Espuma (60%), Verde Abissal (30%), Vermelho Salva-vidas (10%)
   const C = {
-    deep: [18, 61, 53],
-    mint: [204, 239, 227],
-    mintSoft: [232, 246, 240],
-    coral: [211, 108, 73],
-    ink: [24, 33, 31],
-    muted: [112, 128, 123],
-    line: [223, 231, 227],
-    soft: [247, 248, 243],
+    deep: [11, 74, 69],         // Verde Abissal #0B4A45
+    mint: [169, 194, 190],      // texto suave sobre o verde
+    mintSoft: [228, 238, 236],  // caixa do Pix
+    coral: [217, 45, 36],       // Vermelho Salva-vidas #D92D24
+    ink: [20, 35, 33],
+    muted: [104, 118, 114],
+    line: [220, 227, 223],
+    soft: [242, 244, 241],      // Branco Espuma #F2F4F1
   };
 
   let loading = null;
@@ -142,7 +143,7 @@
       set(C.deep, 'draw');
       doc.setLineWidth(0.5);
       doc.roundedRect(boxX - 5, y, R - boxX + 5, 30, 3, 3, 'FD');
-      text(`PAGANDO NO PIX · ${P.formatNumber(q.pixPct, 2)}% DE DESCONTO`, boxX, y + 8, { size: 8, bold: true, color: C.deep });
+      text(`PAGANDO NO PIX · ${P.formatNumber(q.pixPct, 2)}% DE DESCONTO`, boxX, y + 8, { size: 8, bold: true, color: C.coral });
       text(P.money(q.pixTotal), R - 5, y + 20, { size: 22, bold: true, color: C.deep, align: 'right' });
       text(`Você economiza ${P.money(q.pixSavings)}`, boxX, y + 26, { size: 8.5, color: C.deep });
       y += 30;
