@@ -334,21 +334,25 @@
    * custo total       = produção + reserva para falhas (% da produção) + extras fixos
    * preço sugerido    = custo total + margem (% do custo total)
    * total             = preço por peça arredondado em centavos × quantidade
+   * grams/minutes     = valores de UMA peça × quantidade (gramsUnit/minutesUnit guardam o de uma peça)
    * total no Pix      = total − desconto do Pix (%), arredondado em centavos
    */
   function calcQuote(input) {
     const n = v => (Number.isFinite(v) && v > 0 ? v : 0);
-    const grams = n(input.grams);
-    const minutes = n(input.minutes);
-    const hours = minutes / 60;
     const quantity = Math.max(1, Math.round(n(input.quantity) || 1));
+    // peso e tempo informados são de UMA peça; tudo abaixo escala com a quantidade
+    const gramsUnit = n(input.grams);
+    const minutesUnit = n(input.minutes);
+    const grams = gramsUnit * quantity;
+    const minutes = minutesUnit * quantity;
+    const hours = minutes / 60;
 
     const material = grams / 1000 * n(input.filamentPrice);
     const energy = n(input.watts) / 1000 * hours * n(input.kwhPrice);
     const machine = hours * n(input.machinePerHour);
     const production = material + energy + machine;
     const failure = production * n(input.failurePct) / 100;
-    const extras = n(input.extras);
+    const extras = n(input.extras); // "por pedido": não multiplica pela quantidade
     const cost = production + failure + extras;
     const profit = cost * n(input.marginPct) / 100;
     const price = cost + profit;
@@ -358,7 +362,7 @@
     const pixPct = Math.min(100, n(input.pixPct));
     const pixTotal = cents(total * (1 - pixPct / 100));
     return {
-      grams, minutes, quantity, material, energy, machine, failure, extras, cost, profit, price,
+      grams, minutes, gramsUnit, minutesUnit, quantity, material, energy, machine, failure, extras, cost, profit, price,
       unitPrice, total, pixPct, pixTotal, pixSavings: cents(total - pixTotal),
     };
   }

@@ -213,8 +213,21 @@ test('calcQuote com custos opcionais e quantidade', () => {
     grams: 100, minutes: 120, filamentPrice: 100, kwhPrice: 1, watts: 100,
     machinePerHour: 1, failurePct: 10, extras: 5, marginPct: 100, quantity: 4,
   });
-  near(q.material, 10); near(q.energy, 0.2); near(q.machine, 2);
-  near(q.failure, 1.22); near(q.cost, 18.42); near(q.price, 36.84); near(q.unitPrice, 9.21);
+  // peso e tempo são de 1 peça: 4 peças = 400 g e 8 h; extras (por pedido) não multiplicam
+  near(q.grams, 400); near(q.minutes, 480); near(q.gramsUnit, 100);
+  near(q.material, 40); near(q.energy, 0.8); near(q.machine, 8);
+  near(q.failure, 4.88); near(q.cost, 58.68); near(q.price, 117.36); near(q.unitPrice, 29.34);
+});
+
+test('calcQuote: aumentar a quantidade recalcula tudo, exceto extras por pedido', () => {
+  const base = { grams: 50, minutes: 90, filamentPrice: 100, kwhPrice: 1, watts: 100, machinePerHour: 2, failurePct: 10, extras: 6, marginPct: 100 };
+  const one = P.calcQuote({ ...base, quantity: 1 });
+  const three = P.calcQuote({ ...base, quantity: 3 });
+  near(three.material, one.material * 3); near(three.energy, one.energy * 3); near(three.machine, one.machine * 3);
+  near(three.failure, one.failure * 3); near(three.extras, one.extras);
+  near(three.grams, 150); near(three.minutes, 270);
+  near(three.total, three.unitPrice * 3);
+  assert.ok(three.total > one.total * 2);
 });
 
 test('calcQuote: total em centavos e desconto do Pix', () => {

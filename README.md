@@ -49,6 +49,8 @@ falhas     = produção × % de reserva                (opcional)
 custo total = produção + falhas + extras por pedido (opcional)
 preço      = custo total + margem de lucro (% sobre o custo total)
 por peça   = preço ÷ quantidade de peças (arredondado em centavos)
+peso e tempo informados são de UMA peça: o cálculo usa peso × quantidade e tempo × quantidade
+(filamento, energia, desgaste e falhas crescem com a quantidade; "Extras por pedido" ficam fixos)
 total      = preço por peça × quantidade
 no Pix     = total − 5% (desconto configurável)
 ```

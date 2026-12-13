@@ -152,7 +152,7 @@
     if (qRaw) {
       const q = P.parseNumber(qRaw);
       if (!(q >= 1) || Math.round(q) !== q) { markField('quantity', true, 'Use um número inteiro, ex.: 4'); valid = false; }
-      else { quantity = q; markField('quantity', false); setHint('quantity', q > 1 ? `Preço dividido por ${q}` : null, q > 1 ? 'good' : ''); }
+      else { quantity = q; markField('quantity', false); setHint('quantity', q > 1 ? `${q} peças · o custo de cada peça é multiplicado por ${q}` : null, q > 1 ? 'good' : ''); }
     } else { markField('quantity', false); setHint('quantity'); }
 
     // custos
@@ -195,7 +195,9 @@
     $('pixNote').textContent = `(${P.formatNumber(q.pixPct, 2)}% de desconto)`;
     $('unitPrice').hidden = q.quantity <= 1;
     $('unitPrice').textContent = `${P.money(q.unitPrice)} por peça (${q.quantity} peças)`;
-    $('jobSummary').textContent = `${P.formatNumber(q.grams, 2)} g de filamento · ${P.formatDuration(q.minutes)} de impressão`;
+    $('jobSummary').textContent = q.quantity > 1
+      ? `${q.quantity} × ${P.formatNumber(q.gramsUnit, 2)} g = ${P.formatNumber(q.grams, 2)} g de filamento · ${q.quantity} × ${P.formatDuration(q.minutesUnit)} = ${P.formatDuration(q.minutes)} de impressão`
+      : `${P.formatNumber(q.grams, 2)} g de filamento · ${P.formatDuration(q.minutes)} de impressão`;
     $('materialCost').textContent = P.money(q.material);
     $('energyCost').textContent = P.money(q.energy);
     $('machineCost').textContent = P.money(q.machine);
@@ -378,7 +380,9 @@
   function quoteText(q) {
     const lines = [
       'Orçamento de impressão 3D',
-      `Material: ${P.formatNumber(q.grams, 2)} g · Tempo: ${P.formatDuration(q.minutes)}`,
+      q.quantity > 1
+        ? `Material: ${q.quantity} × ${P.formatNumber(q.gramsUnit, 2)} g = ${P.formatNumber(q.grams, 2)} g · Tempo: ${q.quantity} × ${P.formatDuration(q.minutesUnit)} = ${P.formatDuration(q.minutes)}`
+        : `Material: ${P.formatNumber(q.grams, 2)} g · Tempo: ${P.formatDuration(q.minutes)}`,
       '',
       `Filamento: ${P.money(q.material)}`,
       `Energia: ${P.money(q.energy)}`,
@@ -536,6 +540,14 @@
     loadSettings();
 
     for (const id of ['grams', 'duration', 'quantity']) $(id).addEventListener('input', update);
+    const step = delta => {
+      const cur = P.parseNumber($('quantity').value);
+      const base = Number.isFinite(cur) && cur >= 1 ? Math.round(cur) : 1;
+      $('quantity').value = String(Math.max(1, base + delta));
+      update();
+    };
+    $('qtyMinus').addEventListener('click', () => step(-1));
+    $('qtyPlus').addEventListener('click', () => step(1));
     for (const id of COST_FIELDS) $(id).addEventListener('input', () => { saveSettings(); update(); });
 
     $('fileInput').addEventListener('change', e => loadFile(e.target.files[0]));

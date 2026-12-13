@@ -119,7 +119,6 @@
     const detail = [];
     if (q.grams) detail.push(`${P.formatNumber(q.grams, 2)} g de filamento`);
     if (q.minutes) detail.push(`${P.formatDuration(q.minutes)} de impressão`);
-    if (q.quantity > 1) detail.push('valores por lote');
     const detailY = y + descLines.length * 5;
     text(detail.join(' · '), M + 4, detailY, { size: 8.5, color: C.muted });
     text(String(q.quantity), cQty, y, { size: 11 });

@@ -79,17 +79,21 @@
           </details>
 
           <div class="fields three">
-            <label>Material usado (g)
+            <label>Material por peça (g)
               <input id="grams" type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 42,5" />
-              <small id="gramsHint">Peso total de filamento</small>
+              <small id="gramsHint">Peso de filamento de 1 peça</small>
             </label>
-            <label>Tempo de impressão
+            <label>Tempo por peça
               <input id="duration" type="text" autocomplete="off" placeholder="ex.: 2h 35m" />
               <small id="durationHint">Aceita 2h 35m, 45m ou 1:30</small>
             </label>
-            <label>Peças na impressão
-              <input id="quantity" type="text" inputmode="numeric" autocomplete="off" value="1" />
-              <small id="quantityHint">Divide o preço por peça</small>
+            <label>Quantidade de peças
+              <div class="stepper">
+                <button type="button" id="qtyMinus" aria-label="Diminuir quantidade">−</button>
+                <input id="quantity" type="text" inputmode="numeric" autocomplete="off" value="1" />
+                <button type="button" id="qtyPlus" aria-label="Aumentar quantidade">+</button>
+              </div>
+              <small id="quantityHint">Peso e tempo acima são de 1 peça; o preço multiplica</small>
             </label>
           </div>
           <button type="button" class="link" id="clearPrint">Limpar dados da impressão</button>
