@@ -26,6 +26,17 @@
   /** Medição: registra só o nome da ação, nunca valores, arquivos ou nomes. */
   const track = (name, once) => { if (window.czmTracking) window.czmTracking.acao(name, once); };
 
+  /** Quantidade: conta uma vez por mudança, depois que a pessoa para de mexer. */
+  let countedQty = 1, qtyTimer = null;
+  function trackQuantity() {
+    clearTimeout(qtyTimer);
+    qtyTimer = setTimeout(() => {
+      if (!lastQuote || lastQuote.quantity === countedQty) return;
+      countedQty = lastQuote.quantity;
+      track('quantidade_alterada');
+    }, 1000);
+  }
+
   /* ---------- custos salvos ---------- */
 
   function loadSettings() {
@@ -188,6 +199,7 @@
     lastQuote = q;
     render(q);
     track('calculo_feito', true);
+    trackQuantity();
   }
 
   function render(q) {
@@ -590,6 +602,7 @@
       clearPrintData();
       resetDropzone();
       $('quantity').value = '1';
+      countedQty = 1;
       setStatus('idle', 'A leitura automática preenche os campos abaixo.');
       update();
     });
