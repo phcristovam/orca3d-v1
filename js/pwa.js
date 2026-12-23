@@ -91,6 +91,7 @@
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
+    if (window.czmTracking) window.czmTracking.acao('app_instalado', true);
     remember('instalado');
     refresh();
   });

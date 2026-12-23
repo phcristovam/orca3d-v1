@@ -4,6 +4,10 @@
   "buildCommand": "",
   "installCommand": "",
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/czm/czm.js", "destination": "https://czm-tracking.vercel.app/czm.js" },
+    { "source": "/czm/api/:rota(eventos|lead|equipe)", "destination": "https://czm-tracking.vercel.app/api/:rota" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

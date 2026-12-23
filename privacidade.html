@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de privacidade | Orça3D</title>
+  <meta name="description" content="O que medimos em Orça3D, por que e como recusar.">
+  <meta name="theme-color" content="#f2f4f1">
+  <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 40px 20px 64px; background: #f2f4f1; color: #142321; font: 16px/1.65 'DM Sans', system-ui, sans-serif; }
+    main { max-width: 680px; margin: 0 auto; }
+    h1, h2 { font-family: 'Space Grotesk', system-ui, sans-serif; color: #0b4a45; line-height: 1.2; }
+    h1 { font-size: clamp(28px, 6vw, 40px); margin: 24px 0 12px; } h2 { font-size: 20px; margin: 32px 0 8px; }
+    p, ul { margin: 0 0 12px; } ul { padding-left: 20px; } a { color: #0b4a45; }
+    button { min-height: 46px; padding: 0 20px; margin-right: 10px; border: 0; border-radius: 999px; background: #0b4a45; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .data { margin-top: 32px; color: #687672; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="/">Voltar à calculadora</a>
+    <h1>Política de privacidade</h1>
+    <h2>O que nunca sai do seu navegador</h2>
+    <p>Prints, arquivos fatiados, peso, tempo, custos, preços, nomes de clientes, dados do seu negócio e os PDFs. Todo o cálculo é feito no seu aparelho.</p>
+    <h2>O que medimos</h2>
+    <ul>
+      <li>Ações, só pelo nome: print enviado, cálculo feito, PDF gerado, orçamento copiado e app instalado.</li>
+      <li>Seções vistas, tempo de uso, rolagem e botões clicados.</li>
+      <li>De qual link você veio.</li>
+      <li>Tipo de aparelho, navegador, estado e cidade aproximados.</li>
+    </ul>
+    <p>Usamos isso para saber o que funciona na calculadora e o que precisa melhorar.</p>
+    <h2>Onde ficam os dados</h2>
+    <p>Usamos um sistema próprio, hospedado na Vercel e no Supabase, que guardam os dados em nosso nome. Não vendemos dados nem os enviamos para redes de anúncio.</p>
+    <p>Um cookie chamado <b>czm_vid</b> reconhece este navegador por até um ano. Ele vale só para este site. O endereço IP não é guardado: dele vêm apenas o estado e a cidade aproximados.</p>
+    <h2>Por quanto tempo</h2>
+    <p>Os registros de visita são apagados após 12 meses.</p>
+    <h2>Recusar a medição</h2>
+    <p>A escolha vale para este navegador. Você pode mudar quando quiser.</p>
+    <p><button type="button" id="medir"></button> <span id="estado" role="status"></span></p>
+    <h2>Seus direitos</h2>
+    <p>Você pode pedir para ver, corrigir ou apagar seus dados. Fale com Pedro Cristovam, responsável pelo tratamento, no WhatsApp <a href="https://wa.me/5527981786015" rel="noopener">(27) 98178-6015</a>.</p>
+    <p class="data">Atualizada em 23 de dezembro de 2026.</p>
+  </main>
+  <script>
+    (function () {
+      var CHAVE = 'czm_nao_rastrear', botao = document.getElementById('medir'), estado = document.getElementById('estado');
+      function recusou() { try { return localStorage.getItem(CHAVE) === '1'; } catch (e) { return false; } }
+      function mostrar() {
+        botao.textContent = recusou() ? 'Permitir a medição' : 'Não medir minhas visitas';
+        estado.textContent = recusou() ? 'A medição está desligada neste navegador.' : 'A medição está ligada neste navegador.';
+      }
+      botao.addEventListener('click', function () {
+        try { if (recusou()) localStorage.removeItem(CHAVE); else { localStorage.setItem(CHAVE, '1'); localStorage.setItem('czm_aviso', '1'); } } catch (e) { /* sem armazenamento */ }
+        mostrar();
+      });
+      mostrar();
+    })();
+  </script>
+</body>
+</html>

@@ -34,7 +34,7 @@
       </button>
     </header>
 
-    <section class="hero">
+    <section class="hero" data-czm-secao="Topo">
       <p class="eyebrow">PRECIFICAÇÃO DE IMPRESSÕES</p>
       <h1>Calculadora de <em>Custos 3D</em></h1>
       <p class="sub">Cole o print do perfil no MakerWorld ou do resumo do fatiador, ou envie o arquivo fatiado. Ajuste seus custos e veja o preço de venda na hora.</p>
@@ -42,7 +42,7 @@
 
     <div class="layout">
       <div class="inputs">
-        <section class="card" aria-labelledby="t-print">
+        <section class="card" data-czm-secao="Dados da impressão" aria-labelledby="t-print">
           <div class="section-title"><span class="step">01</span><div><h2 id="t-print">Dados da impressão</h2><p>Print do perfil no MakerWorld ou do resumo do fatiador, <b>.gcode</b> ou <b>.gcode.3mf</b>. Se preferir, digite os valores.</p></div></div>
 
           <label class="dropzone" id="dropzone">
@@ -99,7 +99,7 @@
           <button type="button" class="link" id="clearPrint">Limpar dados da impressão</button>
         </section>
 
-        <section class="card" aria-labelledby="t-costs">
+        <section class="card" data-czm-secao="Seus custos" aria-labelledby="t-costs">
           <div class="section-title"><span class="step">02</span><div><h2 id="t-costs">Seus custos</h2><p>Ficam salvos neste navegador para a próxima vez.</p></div></div>
           <div class="fields two">
             <label>Preço do filamento (R$/kg)
@@ -142,7 +142,7 @@
       </div>
 
       <aside class="result-col">
-        <section class="card result" id="result" aria-labelledby="t-result">
+        <section class="card result" id="result" data-czm-secao="Resultado" aria-labelledby="t-result">
           <p class="eyebrow">03 · SEU ORÇAMENTO</p>
           <h2 id="t-result">Preço sugerido</h2>
 
@@ -262,7 +262,7 @@
       <button type="button" class="banner-x" id="bannerClose" aria-label="Agora não">✕</button>
     </div>
 
-    <footer>Orça3D · Calculadora de Custos 3D · tudo é calculado no seu navegador, nenhum arquivo é enviado para a internet</footer>
+    <footer>Orça3D · Calculadora de Custos 3D · tudo é calculado no seu navegador, nenhum arquivo é enviado para a internet · <a href="/privacidade">Privacidade</a></footer>
   </main>
 
   <script src="js/parsers.js"></script>
@@ -271,5 +271,7 @@
   <script src="js/pdf.js"></script>
   <script src="js/app.js"></script>
   <script src="js/pwa.js"></script>
+  <!-- medição própria (czm-tracking): só ações, sem valores, arquivos ou nomes -->
+  <script async src="/czm/czm.js?v=1" data-versao="2026-12-23" data-sem-texto data-aviso="/privacidade"></script>
 </body>
 </html>

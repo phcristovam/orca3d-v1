@@ -2,6 +2,7 @@
 
 Calcula o preço de venda de uma impressão 3D a partir do resumo do fatiador.
 Tudo roda no navegador: nenhum arquivo é enviado para servidor nenhum.
+O site registra só o nome das ações (ex.: PDF gerado), sem valores nem nomes. Veja `privacidade.html`.
 
 Site: **https://orca3d-ten.vercel.app** (Vercel, publica sozinho a cada envio para o GitHub).
 

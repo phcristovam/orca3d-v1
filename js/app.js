@@ -23,6 +23,9 @@
   let copyTimer = null;
   let emitTimer = null;
 
+  /** Medição: registra só o nome da ação, nunca valores, arquivos ou nomes. */
+  const track = (name, once) => { if (window.czmTracking) window.czmTracking.acao(name, once); };
+
   /* ---------- custos salvos ---------- */
 
   function loadSettings() {
@@ -184,6 +187,7 @@
     q.marginPct = cost.margin;
     lastQuote = q;
     render(q);
+    track('calculo_feito', true);
   }
 
   function render(q) {
@@ -311,6 +315,7 @@
     if (!file) return;
     const token = ++loadToken;
     const kind = F.kindOf(file);
+    track(kind === 'image' ? 'print_enviado' : 'arquivo_enviado');
     clearPrintData();
     showFile(file, kind);
     update();
@@ -324,6 +329,7 @@
         });
         if (token !== loadToken) return;
         fillPrint(r.grams, r.minutes);
+        track(r.grams && r.minutes ? 'leitura_ok' : 'leitura_falhou');
         $('ocrText').textContent = (r.fixes && r.fixes.length ? `[pontos decimais recuperados: ${r.fixes.join(', ')}]\n\n` : '') + (r.text.trim() || '(nenhum texto encontrado)');
         $('ocrDetails').hidden = false;
         const timeFix = P.suggestTimeFix(r.grams, r.minutes);
@@ -351,6 +357,7 @@
         plates = r.plates;
         const first = plates[0];
         fillPrint(first.grams, first.minutes);
+        track(first.grams && first.minutes ? 'leitura_ok' : 'leitura_falhou');
         renderPlates();
         if (plates.length > 1) {
           for (const b of $('platesList').children) b.setAttribute('aria-pressed', b.dataset.key === '0' ? 'true' : 'false');
@@ -370,6 +377,7 @@
       if (token !== loadToken) return;
       const known = err instanceof F.SliceFileError || err instanceof O.OcrUnavailableError;
       if (!known) console.error(err);
+      track('leitura_falhou');
       setStatus('error', `${known ? err.message : 'Algo deu errado ao ler esse arquivo.'} Você pode digitar peso e tempo abaixo.`);
     }
     update();
@@ -481,6 +489,7 @@
     if (!lastPdf) return;
     try {
       await navigator.share({ files: [lastPdf.file], title: lastPdf.name.replace(/\.pdf$/, '') });
+      track('pdf_compartilhado');
     } catch (e) {
       if (e && e.name === 'AbortError') return; // pessoa fechou o menu de compartilhar
       window.Orca3DPdf.saveBlob(lastPdf.blob, lastPdf.name);
@@ -514,6 +523,7 @@
         quote: lastQuote,
       }, { download: !mobile });
       saveQuoteSettings({ lastNumber: number });
+      track('pdf_gerado');
       $('qClient').value = '';
       $('qDescription').value = '';
       if (mobile) showPdfDone(number, pdf);
@@ -626,6 +636,7 @@
     $('copy').addEventListener('click', async () => {
       if (!lastQuote) return;
       const ok = await copyText(quoteText(lastQuote));
+      if (ok) track('orcamento_copiado');
       $('copy').textContent = ok ? 'Copiado ✓' : 'Não consegui copiar';
       clearTimeout(copyTimer);
       copyTimer = setTimeout(() => { $('copy').textContent = 'Copiar orçamento'; }, 2000);

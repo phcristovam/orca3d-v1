@@ -416,3 +416,16 @@ footer { text-align: center; color: #8e9b97; font-size: 12px; margin-top: 34px; 
 }
 .stepper button:hover { background: var(--abyss-tint); }
 .stepper button:active { transform: translateY(1px); }
+
+/* ---------- aviso de medição (czm-tracking) ---------- */
+footer a { color: var(--muted); }
+.czm-aviso {
+  position: fixed; z-index: 19; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 520px; margin: 0 auto; padding: 14px;
+  background: var(--white); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 14px 40px #062b2833;
+}
+.czm-aviso p { flex: 1 1 100%; margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+.czm-aviso a { color: var(--abyss); }
+.czm-aviso button { flex: 1; min-height: 42px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--abyss); font: 700 14px 'DM Sans', sans-serif; cursor: pointer; }
+.czm-aviso .czm-ok { background: var(--abyss); border-color: var(--abyss); color: var(--white); }
+body.has-banner .czm-aviso { bottom: calc(84px + env(safe-area-inset-bottom)); }
