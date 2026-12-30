@@ -210,6 +210,56 @@ function check(name, ok, detail = '') {
   check('segundo PDF numerado 0002', dl2.suggestedFilename() === 'Orcamento-0002-Joao-Pedro-de-Oliveira-Goncalves.pdf', dl2.suggestedFilename());
   await type('quantity', '1');
 
+  // foto do produto no PDF: colar, trocar, remover, arquivo inválido
+  const hasImage = file => /\/Subtype\s*\/Image/.test(fs.readFileSync(file).toString('latin1'));
+  check('PDF sem foto não leva imagem', !hasImage(path.join(outDir, dl2.suggestedFilename())));
+  const photoReady = () => page.waitForFunction(() => !document.getElementById('photoPreview').hidden && !document.getElementById('dlgGenerate').disabled);
+  const sendPhoto = (kind, w, h) => page.evaluate(async ([k, cw, ch]) => {
+    const c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    const x = c.getContext('2d');
+    x.fillStyle = '#d98324'; x.fillRect(cw * 0.1, ch * 0.1, cw * 0.8, ch * 0.8); // bordas transparentes
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], 'produto.png', { type: 'image/png' }));
+    if (k === 'paste') document.getElementById('qClient').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    else document.getElementById('photoDrop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, [kind, w, h]);
+  const before = await state();
+  await page.click('#emitPdf');
+  await sendPhoto('paste', 3000, 2000);
+  await photoReady();
+  s = await state();
+  check('colar com a janela aberta vira foto e não mexe no print', s.grams === before.grams && s.duration === before.duration && s.status === before.status, `${s.grams} · ${s.duration}`);
+  const size = await page.evaluate(() => { const i = document.getElementById('photoPreview'); return `${i.naturalWidth}x${i.naturalHeight}`; });
+  check('foto grande é reduzida', size === '1400x933', size);
+  await page.click('#photoRemove');
+  check('remover foto', await page.evaluate(() => document.getElementById('photoPreview').hidden));
+  await page.setInputFiles('#photoInput', path.join(FIX, 'bambu.gcode'));
+  await page.waitForFunction(() => !document.getElementById('photoError').hidden);
+  check('arquivo que não é imagem avisa', /Não consegui abrir/.test(await page.textContent('#photoError')));
+  await page.setInputFiles('#photoInput', path.join(FIX, 'print-makerworld-perfil.png'));
+  await photoReady();
+  await sendPhoto('drop', 900, 1200);
+  await page.waitForFunction(() => document.getElementById('photoPreview').naturalHeight === 1200);
+  await page.fill('#qClient', 'Foto Retrato');
+  await page.fill('#qDescription', 'Kit de 3 vasos geométricos com acabamento fosco, PLA branco, tamanho médio (12 cm de altura)');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'dialogo-foto.png') });
+  const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('#dlgGenerate')]);
+  const pdf3 = path.join(outDir, dl3.suggestedFilename());
+  await dl3.saveAs(pdf3);
+  check('PDF sai com a foto do produto', hasImage(pdf3), `${fs.statSync(pdf3).size} bytes`);
+  const pdfText = fs.readFileSync(pdf3).toString('latin1');
+  check('PDF não mostra peso nem tempo', /Personalizados sob medida/.test(pdfText) && !/de filamento|de impress|Peso e tempo/.test(pdfText.replace(/Or.amento de impress/g, '')));
+  await page.click('#emitPdf');
+  check('próximo orçamento começa sem foto', await page.evaluate(() => document.getElementById('photoPreview').hidden));
+  await page.setInputFiles('#photoInput', path.join(FIX, 'print-makerworld-inteiro.png'));
+  await photoReady();
+  await page.fill('#qClient', 'Foto Paisagem');
+  const [dl4] = await Promise.all([page.waitForEvent('download'), page.click('#dlgGenerate')]);
+  await dl4.saveAs(path.join(outDir, dl4.suggestedFilename()));
+  check('PDF com foto paisagem', hasImage(path.join(outDir, dl4.suggestedFilename())));
+
   // celular
   await page.setViewportSize({ width: 390, height: 844 });
   await upload('print-bambu-ptbr-escuro.png');

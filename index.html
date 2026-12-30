@@ -187,6 +187,23 @@
           <label>Descrição da peça
             <input id="qDescription" type="text" autocomplete="off" autocapitalize="sentences" placeholder="ex.: Dragão articulado em PLA preto" />
           </label>
+          <div class="photo-field">
+            <span class="photo-title" id="t-photo">Foto do produto <span>opcional, aparece no PDF</span></span>
+            <label class="photo-drop" id="photoDrop">
+              <input id="photoInput" class="sr-only" type="file" accept="image/*" aria-labelledby="t-photo" />
+              <img id="photoPreview" alt="Foto do produto escolhida" hidden />
+              <span class="photo-text">
+                <strong id="photoMsg">Adicionar foto</strong>
+                <span class="only-mouse">Cole com Ctrl + V, arraste ou clique para escolher</span>
+                <span class="only-touch">Toque para tirar foto ou escolher da galeria</span>
+              </span>
+            </label>
+            <div class="photo-actions">
+              <button type="button" class="link" id="photoPaste" hidden>Colar imagem copiada</button>
+              <button type="button" class="link" id="photoRemove" hidden>Remover foto</button>
+            </div>
+            <p class="dlg-error" id="photoError" role="alert" hidden></p>
+          </div>
           <div class="fields two keep">
             <label>Desconto no Pix (%)
               <input id="qPix" type="text" inputmode="decimal" autocomplete="off" />

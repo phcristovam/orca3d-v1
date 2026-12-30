@@ -259,6 +259,23 @@ button:focus-visible, summary:focus-visible { outline: 3px solid #0b4a4540; outl
 .quote-dialog .fields .fields { margin-top: 0; }
 .quote-dialog .advanced { margin-top: 16px; }
 .quote-dialog .advanced .fields { margin-top: 14px; }
+/* foto do produto (vai no PDF) */
+.photo-title { display: block; font-size: 12px; font-weight: 700; color: #4a5a56; }
+.photo-title span { font-weight: 400; color: var(--muted); margin-left: 4px; }
+.photo-drop {
+  position: relative; display: flex; align-items: center; gap: 14px; min-height: 76px; margin-top: 7px; padding: 10px 14px;
+  border: 1.5px dashed #b3c6c2; border-radius: 16px; background: #f7f9f6; cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.photo-drop:hover, .quote-dialog.dragging .photo-drop { border-color: var(--abyss); background: var(--abyss-tint); }
+.photo-drop:focus-within { outline: 3px solid #0b4a4540; outline-offset: 2px; }
+.photo-drop .sr-only { width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; }
+.photo-drop img { flex: none; width: 84px; height: 84px; object-fit: cover; border-radius: 16px; background: var(--white); }
+.photo-text { min-width: 0; font-weight: 400; line-height: 1.45; color: var(--muted); }
+.photo-text strong { display: block; font-size: 14px; color: var(--abyss); }
+.photo-actions { display: flex; gap: 18px; }
+.photo-actions .link { margin-top: 2px; }
+.photo-field .dlg-error { margin-top: 4px; }
 .dlg-summary {
   margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--abyss); color: var(--abyss-text);
   font-size: 13px; line-height: 1.6;

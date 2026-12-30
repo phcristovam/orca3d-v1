@@ -36,6 +36,8 @@ Site: **https://orca3d-ten.vercel.app** (Vercel, publica sozinho a cada envio pa
    **Gerar PDF**. O arquivo (`Orcamento-0001-Nome-do-Cliente.pdf`) vai para a pasta de Downloads.
    - O PDF é para o cliente: mostra preço, quantidade, validade e o **valor no Pix com 5% de desconto**
      (percentual editável na janela). Custos internos e lucro **não** aparecem.
+   - **Foto do produto** (opcional): na janela do orçamento, cole com `Ctrl + V`, arraste ou escolha a imagem.
+     Ela sai no PDF ao lado dos totais e não é enviada para servidor nenhum.
    - A numeração é sequencial e fica salva no navegador, assim como o nome do seu negócio e o contato.
 5. Ou clique em **Copiar orçamento** para levar o detalhamento completo (com custos) para onde quiser.
 

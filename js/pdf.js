@@ -46,9 +46,42 @@
     return `Orcamento-${pad(number)}${slug ? `-${slug}` : ''}.pdf`;
   }
 
+  const PHOTO_MAX_PX = 1400; // nítido no tamanho impresso sem deixar o PDF pesado
+
   /**
-   * data: { number, issuedAt (Date), validDays, client, description, business, contact, quote }
-   * quote: resultado de Orca3D.calcQuote (usa total, unitPrice, quantity, pixPct, pixTotal, pixSavings, grams, minutes)
+   * Prepara a foto do produto: corrige a rotação do celular, reduz e converte para JPEG
+   * (fundo branco no lugar da transparência). Devolve { dataUrl, width, height }.
+   */
+  async function preparePhoto(blob) {
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error('Não consegui abrir essa imagem. Use JPG, PNG ou WebP.'));
+        img.src = url;
+      });
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (!w || !h) throw new Error('Não consegui abrir essa imagem. Use JPG, PNG ou WebP.');
+      const scale = Math.min(1, PHOTO_MAX_PX / Math.max(w, h));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return { dataUrl: canvas.toDataURL('image/jpeg', 0.88), width: canvas.width, height: canvas.height };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  /**
+   * data: { number, issuedAt (Date), validDays, client, description, business, contact, quote, photo }
+   * photo: opcional, resultado de preparePhoto; fica à esquerda dos totais
+   * quote: resultado de Orca3D.calcQuote (usa total, unitPrice, quantity, pixPct, pixTotal, pixSavings)
    */
   function draw(jsPDF, data) {
     const q = data.quote;
@@ -83,7 +116,7 @@
     set(C.deep, 'fill');
     doc.rect(0, 0, W, 46, 'F');
     text(business || 'Orçamento de impressão 3D', M, 21, { size: business ? 22 : 19, bold: true, color: [255, 255, 255], maxWidth: 110 });
-    text(business ? 'Impressão 3D sob medida' : 'Peças sob medida em impressão 3D', M, 29, { size: 10, color: C.mint });
+    text('Personalizados sob medida', M, 29, { size: 10, color: C.mint });
     if (contact) text(contact, M, 36, { size: 9, color: [167, 223, 207], maxWidth: 110 });
 
     text('ORÇAMENTO', R, 17, { size: 8.5, bold: true, color: C.mint, align: 'right' });
@@ -104,7 +137,7 @@
     const cQty = 128;
     const cUnit = 160;
     set(C.soft, 'fill');
-    doc.roundedRect(M, y - 6, R - M, 10, 2, 2, 'F');
+    doc.roundedRect(M, y - 6, R - M, 10, 4, 4, 'F');
     text('DESCRIÇÃO', M + 4, y, { size: 8, bold: true, color: C.muted });
     text('QTD.', cQty, y, { size: 8, bold: true, color: C.muted, align: 'center' });
     text('VALOR UNIT.', cUnit, y, { size: 8, bold: true, color: C.muted, align: 'right' });
@@ -116,19 +149,36 @@
     const descLines = doc.splitTextToSize(data.description || 'Impressão 3D', cQty - M - 20);
     set(C.ink);
     doc.text(descLines, M + 4, y);
-    const detail = [];
-    if (q.grams) detail.push(`${P.formatNumber(q.grams, 2)} g de filamento`);
-    if (q.minutes) detail.push(`${P.formatDuration(q.minutes)} de impressão`);
-    const detailY = y + descLines.length * 5;
-    text(detail.join(' · '), M + 4, detailY, { size: 8.5, color: C.muted });
     text(String(q.quantity), cQty, y, { size: 11 });
     text(P.money(q.unitPrice), cUnit, y, { size: 11, align: 'right' });
     text(P.money(q.total), R - 4, y, { size: 11, bold: true, align: 'right' });
 
-    y = detailY + 8;
+    y += (descLines.length - 1) * 5 + 9;
     set(C.line, 'draw');
     doc.setLineWidth(0.3);
     doc.line(M, y, R, y);
+
+    /* ---------- foto do produto (à esquerda dos totais) ---------- */
+    let photoBottom = 0;
+    if (data.photo) {
+      const top = y + 7;
+      const maxW = 82;
+      const maxH = Math.max(30, Math.min(76, 220 - top)); // deixa espaço para condições e rodapé
+      const k = Math.min(maxW / data.photo.width, maxH / data.photo.height);
+      const w = data.photo.width * k;
+      const h = data.photo.height * k;
+      const r = Math.min(7, w / 4, h / 4);
+      doc.saveGraphicsState();
+      doc.roundedRect(M, top, w, h, r, r, null); // só o contorno, para recortar os cantos
+      doc.clip();
+      doc.discardPath();
+      doc.addImage(data.photo.dataUrl, 'JPEG', M, top, w, h);
+      doc.restoreGraphicsState();
+      set(C.line, 'draw');
+      doc.setLineWidth(0.3);
+      doc.roundedRect(M, top, w, h, r, r, 'S');
+      photoBottom = top + h;
+    }
 
     /* ---------- totais ---------- */
     y += 12;
@@ -141,7 +191,7 @@
       set(C.mintSoft, 'fill');
       set(C.deep, 'draw');
       doc.setLineWidth(0.5);
-      doc.roundedRect(boxX - 5, y, R - boxX + 5, 30, 3, 3, 'FD');
+      doc.roundedRect(boxX - 5, y, R - boxX + 5, 30, 6, 6, 'FD');
       text(`PAGANDO NO PIX · ${P.formatNumber(q.pixPct, 2)}% DE DESCONTO`, boxX, y + 8, { size: 8, bold: true, color: C.coral });
       text(P.money(q.pixTotal), R - 5, y + 20, { size: 22, bold: true, color: C.deep, align: 'right' });
       text(`Você economiza ${P.money(q.pixSavings)}`, boxX, y + 26, { size: 8.5, color: C.deep });
@@ -149,7 +199,7 @@
     }
 
     /* ---------- condições ---------- */
-    y += 18;
+    y = Math.max(y + 18, photoBottom + 14);
     text('CONDIÇÕES', M, y, { size: 8, bold: true, color: C.coral });
     const terms = [];
     if (q.pixPct > 0) {
@@ -159,7 +209,7 @@
       terms.push(`Valor total: ${P.money(q.total)}.`);
     }
     terms.push(`Orçamento válido até ${dateBR(validUntil)}.`);
-    terms.push('Valores em reais (R$). Peso e tempo estimados pelo programa de fatiamento.');
+    terms.push('Valores em reais (R$).');
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9.5);
     set(C.ink);
@@ -209,5 +259,5 @@
   /** Carrega o gerador antes do clique (no celular o compartilhamento precisa ser rápido). */
   function preload() { return loadJsPdf().catch(() => {}); }
 
-  window.Orca3DPdf = { createQuotePdf, saveBlob, preload, fileName };
+  window.Orca3DPdf = { createQuotePdf, saveBlob, preload, preparePhoto, fileName };
 })();

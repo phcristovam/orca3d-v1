@@ -479,6 +479,56 @@
     if (!isTouch()) $('qClient').focus();
   }
 
+  /* foto do produto: colada, arrastada ou escolhida; vive só na memória até gerar o PDF */
+  let photo = null;
+  let photoToken = 0;
+
+  function renderPhoto(message) {
+    const img = $('photoPreview');
+    img.hidden = !photo;
+    if (photo) img.src = photo.dataUrl; else img.removeAttribute('src');
+    $('photoMsg').textContent = message || (photo ? 'Foto adicionada ✓' : 'Adicionar foto');
+    $('photoRemove').hidden = !photo;
+  }
+
+  function photoError(message) {
+    $('photoError').textContent = message || '';
+    $('photoError').hidden = !message;
+  }
+
+  function clearPhoto() {
+    photoToken++;
+    photo = null;
+    photoError();
+    renderPhoto();
+    $('dlgGenerate').disabled = false;
+  }
+
+  async function setPhoto(file) {
+    if (!file) return;
+    const token = ++photoToken;
+    photoError();
+    renderPhoto('Carregando foto…');
+    $('dlgGenerate').disabled = true; // não deixa gerar sem a foto que está entrando
+    try {
+      const ready = await window.Orca3DPdf.preparePhoto(file);
+      if (token === photoToken) photo = ready;
+    } catch (e) {
+      if (token === photoToken) photoError(e.message);
+    } finally {
+      if (token === photoToken) { renderPhoto(); $('dlgGenerate').disabled = false; }
+    }
+  }
+
+  /** Imagem da área de transferência (botões de colar); null se não houver. */
+  async function readClipboardImage() {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find(t => t.startsWith('image/'));
+      if (type) return new File([await item.getType(type)], `print.${type.split('/')[1] || 'png'}`, { type });
+    }
+    return null;
+  }
+
   const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
   let lastPdf = null;
 
@@ -533,11 +583,13 @@
         business: settings.business,
         contact: settings.contact,
         quote: lastQuote,
+        photo,
       }, { download: !mobile });
       saveQuoteSettings({ lastNumber: number });
       track('pdf_gerado');
       $('qClient').value = '';
       $('qDescription').value = '';
+      clearPhoto();
       if (mobile) showPdfDone(number, pdf);
       else $('quoteDialog').close();
       $('emitPdf').textContent = `PDF ${String(number).padStart(4, '0')} gerado ✓`;
@@ -593,6 +645,13 @@
       const items = [...(e.clipboardData ? e.clipboardData.items : [])];
       const fileItem = items.find(i => i.kind === 'file');
       if (!fileItem) return; // colar texto num campo continua normal
+      if ($('quoteDialog').open) { // com a janela do orçamento aberta, a imagem é a foto do produto
+        const textInField = e.target.matches && e.target.matches('input') && items.some(i => i.type === 'text/plain');
+        if (textInField || $('dlgEdit').hidden) return;
+        e.preventDefault();
+        setPhoto(fileItem.getAsFile());
+        return;
+      }
       e.preventDefault();
       loadFile(fileItem.getAsFile());
     });
@@ -622,23 +681,42 @@
       if (event.target === $('quoteDialog')) $('quoteDialog').close(); // toque fora da janela fecha
     });
 
+    $('photoInput').addEventListener('change', e => {
+      setPhoto(e.target.files[0]);
+      e.target.value = ''; // permite escolher o mesmo arquivo de novo
+    });
+    $('photoRemove').addEventListener('click', clearPhoto);
+    const dlg = $('quoteDialog');
+    dlg.addEventListener('dragover', e => { e.preventDefault(); dlg.classList.add('dragging'); });
+    dlg.addEventListener('dragleave', e => { if (!dlg.contains(e.relatedTarget)) dlg.classList.remove('dragging'); });
+    dlg.addEventListener('drop', e => {
+      dlg.classList.remove('dragging');
+      const file = e.dataTransfer.files[0];
+      if (!file || $('dlgEdit').hidden) return; // texto arrastado para um campo continua normal
+      e.preventDefault();
+      setPhoto(file);
+    });
+
     // "Colar print copiado": lê a imagem da área de transferência (útil no celular, sem Ctrl + V)
     if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
       $('pasteBtn').hidden = false;
       $('pasteBtn').addEventListener('click', async () => {
         try {
-          const items = await navigator.clipboard.read();
-          for (const item of items) {
-            const type = item.types.find(t => t.startsWith('image/'));
-            if (type) {
-              const blob = await item.getType(type);
-              loadFile(new File([blob], `print.${type.split('/')[1] || 'png'}`, { type }));
-              return;
-            }
-          }
+          const file = await readClipboardImage();
+          if (file) { loadFile(file); return; }
           setStatus('warn', 'Não há imagem copiada. Abra o print, toque em Copiar e depois aqui. Ou toque na área acima para escolher da galeria.');
         } catch (e) {
           setStatus('warn', 'O navegador não liberou a área de transferência. Toque na área acima para escolher o print da galeria.');
+        }
+      });
+      $('photoPaste').hidden = false;
+      $('photoPaste').addEventListener('click', async () => {
+        try {
+          const file = await readClipboardImage();
+          if (file) setPhoto(file);
+          else photoError('Não há imagem copiada. Copie a foto e tente de novo, ou escolha o arquivo acima.');
+        } catch (_) {
+          photoError('O navegador não liberou a área de transferência. Escolha a foto na área acima.');
         }
       });
     }
