@@ -58,6 +58,7 @@ function check(name, ok, detail = '') {
   const prints = [
     ['print-bambu-ptbr-escuro.png', '36,71', '1h 52m'],
     ['print-bambu-en-claro.png', '40,02', '3h 11m'],
+    ['print-bambu-2-placas.png', '23,63', '1h 04m'],      // resumo de todas as placas, 2 filamentos
     ['print-curto-45min.png', '3,62', '45m'],
     ['print-makerworld-perfil.png', '49', '3h 30m'],      // print real do usuário
     ['print-makerworld-perfil-125.png', '49', '3h 30m'],  // zoom 125% do Windows

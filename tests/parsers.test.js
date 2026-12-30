@@ -115,6 +115,30 @@ test('texto de OCR: menos de 1 hora e erros típicos do OCR', () => {
   assert.equal(P.extractTime('Total 12.34 m 36.71 g'), null);
 });
 
+test('resumo de 2 placas: metros em cima, gramas embaixo (texto real do OCR)', () => {
+  const table = (total, meters = '780m') => `Filamento Modelo Suporte Corado Torre Total
+2 421m 007m 011m 007m 446m
+12759 0.20g 0.35g 0.22g 13529
+m4 29Tm 000m 039m 004m 334m
+8.83g 0.00g 1.17g 0,11g 10,12¢g
+Total 712m 007m 050m 011m ${meters}
+21589 0.20g 1.52g 0.34g ${total}
+Custo total: 0,38
+Estimativa de tempo
+Placa 1 31m59s
+Placa 2 31m57s
+Total Thém`;
+  for (const t of ['2363¢g', '2363g', '23639', '23,63g', '23.63 g', '23,639', '23.63 9']) assert.equal(P.extractGrams(table(t)), 23.63, t);
+  // metros ilegíveis: confere pela soma das outras colunas
+  assert.equal(P.extractGrams(table('2363g', '7B0m')), 23.63);
+  // total ilegível ou que não combina com os metros: não chuta outro valor da tabela
+  for (const t of ['263g', 'Z3b3g']) assert.equal(P.extractGrams(table(t)), null, t);
+  near(P.extractTime(table('2363g')), 63 + 56 / 60); // "Total" ilegível: soma das placas
+  assert.equal(P.extractTime('Placa 1 31m59s\nPlaca 2 31m57s\nTotal 1h4m'), 64);
+  assert.equal(P.extractTime('Placa 1 31m59s\nPlaca 2 3?m57s\nTotal 1h4m'), 64);
+  assert.equal(P.extractTime('Placa 1 31m59s\nPlaca 2 3?m57s\nTotal Thém'), null);
+});
+
 test('cartão do MakerWorld (texto real do OCR)', () => {
   const text = `0.2mm camada, 2 paredes, 15% de preenchimento
 (4 SynGates

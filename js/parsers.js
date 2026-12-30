@@ -190,12 +190,65 @@
     return maxOf([...chunk.matchAll(/\d+\.\d+\s*m\s+(\d{1,5}\.\d{1,3})/gi)].map(m => parseFloat(m[1])));
   }
 
+  /**
+   * Valor de uma célula da tabela "todas as placas" (sempre com 2 casas decimais).
+   * O OCR costuma perder a vírgula e trocar o "g" por 9: "2363¢g", "23639" e "23,639" são 23,63 g.
+   * Devolve as leituras possíveis, da mais para a menos provável.
+   */
+  function cellValues(token) {
+    const m = String(token || '').match(/^(\d+)(?:[.,](\d+))?(\D*)$/);
+    if (!m) return [];
+    const digits = m[1] + (m[2] || '');
+    const asValue = d => (d.length >= 3 ? Number(d) / 100 : NaN);
+    const options = m[2]
+      ? [m[2].length === 2 ? asValue(digits) : m[2].length === 3 && /9$/.test(digits) ? asValue(digits.slice(0, -1)) : NaN]
+      : m[3] ? [asValue(digits)]
+        : [/9$/.test(digits) ? asValue(digits.slice(0, -1)) : NaN, asValue(digits)];
+    return options.filter(v => v > 0);
+  }
+
+  /**
+   * Resumo com várias placas/filamentos: cada linha tem os metros em cima e os gramas embaixo,
+   * e a última coluna é o total. Devolve undefined se o print não tem esse formato, ou null se tem,
+   * mas o total não pôde ser confirmado (melhor pedir o peso do que mostrar um valor errado).
+   */
+  function tableTotalGrams(rows) {
+    const cells = row => row.trim()
+      .replace(/(\d)\s+([gqm])(?![a-z0-9])/gi, '$1$2')
+      .replace(/([.,]\d\d)\s+9(?!\S)/g, '$1g')
+      .split(/\s+/);
+    const isGramsRow = row => {
+      const list = cells(row);
+      return list.every(c => /^\d[\d.,]*[^\da-z]*[gq]?$/i.test(c)) && list.some(c => /[gq9]$/i.test(c));
+    };
+    const pairs = [];
+    for (let i = 1; i < rows.length; i++) {
+      if (isGramsRow(rows[i]) && /\dT?m(?![a-z])/i.test(cells(rows[i - 1]).join(' '))) pairs.push([rows[i - 1], rows[i]]);
+    }
+    if (!pairs.length) return undefined;
+    // sem linha Total na tabela só dá para confiar quando há um único filamento
+    const hasTotalRow = rows.some(r => /^\W*total\s.*\d/i.test(r));
+    const pair = [...pairs].reverse().find(p => /total/i.test(p[0])) || (pairs.length === 1 && !hasTotalRow ? pairs[0] : null);
+    if (!pair) return null;
+
+    const grams = cells(pair[1]);
+    const options = cellValues(grams[grams.length - 1]);
+    // confere com os metros da mesma coluna: filamento de 1,75 mm pesa de ~2 a ~4,5 g por metro
+    const meters = cellValues(cells(pair[0]).pop())[0];
+    if (meters) return options.find(g => g / meters >= 2 && g / meters <= 4.5) ?? null;
+    // sem os metros: confere com a soma das outras colunas
+    const others = grams.slice(0, -1).map(c => cellValues(c)[0] || 0);
+    return options.find(g => others.length && Math.abs(sum(others) - g) <= 0.05) ?? null;
+  }
+
   /** Gramatura total no resumo do fatiador. Ignora o custo calculado pelo fatiador. */
   function extractGrams(rawText) {
     const text = String(rawText || '').replace(/(\d),(\d)/g, '$1.$2');
     const stop = text.search(/\b(custo|cost|tempos?\s+de\s+troca|filament\s+change|estimativa|estimation|tempo|time)\b/i);
     const area = stop > 0 ? text.slice(0, stop) : text;
     const rows = area.split(/\r?\n/).filter(r => r.trim());
+    const table = tableTotalGrams(rows);
+    if (table !== undefined) return table;
     const totalRow = [...rows].reverse().find(r => /total/i.test(r) && /\d/.test(r));
     return gramsIn(totalRow) ?? gramsIn(area);
   }
@@ -205,6 +258,26 @@
     'tempo\\s*total', 'total\\s*time', 'total\\s*estimated\\s*time', 'tempo\\s*estimado\\s*total',
     'tempo\\s*estimado', 'estimated\\s*time', 'tempo\\s*de\\s*impress[aã]o', 'print(?:ing)?\\s*time',
   ];
+
+  /**
+   * "Placa 1 31m59s / Placa 2 31m57s / Total 1h4m": tempo de todas as placas.
+   * Usa a linha Total e a soma das placas, para uma cobrir a falha de leitura da outra.
+   * Devolve undefined se não há lista de placas e null se nenhuma das duas ficou legível.
+   */
+  function platesTime(text) {
+    const rows = text.replace(/(?<=\d)[TIl](?=[\dhms])/g, '1').split(/\r?\n/);
+    const plates = rows.map(r => r.match(/^\W*(?:placa|plate)\s*\d+\s+(\S.*)$/i)).filter(Boolean);
+    if (!plates.length) return undefined;
+    const read = s => (/[hms]/i.test(s) ? parseDuration(s.replace(/\s+/g, '')) : null);
+    const times = plates.map(m => read(m[1]));
+    const last = rows.lastIndexOf(plates[plates.length - 1].input);
+    const totalRow = rows.slice(last + 1).map(r => r.match(/^\W*total\s+(\S.*)$/i)).find(Boolean);
+    const total = totalRow ? read(totalRow[1]) : null;
+    const added = times.every(t => t > 0) ? sum(times) : null;
+    // a linha Total vem arredondada em minutos; se divergirem, quem perdeu dígito ou placa é a menor
+    if (total && added && Math.abs(total - added) <= 1.5) return total;
+    return maxOf([total, added]);
+  }
 
   /** Tempo total no resumo do fatiador (minutos) ou null. */
   function extractTime(rawText) {
@@ -219,6 +292,8 @@
         if (minutes > 0) return minutes;
       }
     }
+    const plates = platesTime(text);
+    if (plates !== undefined) return plates;
     // sem rótulo (ex.: cartão do MakerWorld "3.5 h"): maior duração "com cara de tempo".
     // Número grudado em letra só vale para horas (o ícone vira letra no OCR: "U7h"),
     // senão "H2D" (nome de impressora) viraria 2 dias.
